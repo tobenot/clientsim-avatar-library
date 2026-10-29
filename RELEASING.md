@@ -7,7 +7,7 @@ its source ZIP. Unity/ClientSim verification remains a separate step.
    `package.json.version`, its versioned `url`, and `ExternalActors.Version`.
 2. Update the changelog. Keep previous `vpm/index.json` versions and existing
    release files intact.
-3. Run `python scripts/build_release.py` and
+3. For an authorized release, run `python scripts/build_release.py --update-listing` and
    `python -m unittest discover -s tests -v`. Review the exact ZIP member list,
    MIT notice, public docs and `vpm/index.json`.
 4. Commit the reviewed source and generated listing; tag that exact commit

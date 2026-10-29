@@ -6,6 +6,16 @@ Load external Humanoid avatars in VRChat ClientSim and share one local library a
 
 A developer-oriented, Editor-only plugin by **LuobeiLetters (tobenot)**. MIT-licensed source. Not affiliated with or endorsed by VRChat.
 
+## Multi-player preview
+
+This checkout is **0.2.0-preview.1**, a locally verified candidate, not a published VCC update. The public listing still provides 0.1.0 (local-player-only).
+
+In the candidate, the selected character applies to **every ClientSim-created player**, including players added during Play. Use ClientSim's normal player creation controls. The plugin does not spawn players or implement their behavior. All players use the same machine/project selection, with independent model instances, Animators and bone providers. No per-player library setup is required; choosing different characters per player is not implemented.
+
+One AssetBundle is shared per Play session. The public player roster is reconciled every 0.2 seconds once ClientSim is ready. Leaving players release only their own model. Local eye calibration is never applied to remote players. Exit Play or call `ExternalActors.Cleanup()` to restore saved Robot providers/renderers and unload the bundle; explicit cleanup remains in Robot mode until the next Play.
+
+`status.players[]` reports each player's ID, local/remote role, model instance, Animator and bone checks. Top-level avatar fields and `ActiveAnimator` remain **local-player-only** for existing consumers. Use `ExternalActors.GetAnimator(playerId)` and `PlayerModelReady(VRCPlayerApi, Animator)` for per-player adapters. Existing `ModelReady(Animator)` remains local-only. A failed player bind restores that player's Robot and is reported in `failedPlayers[]`; other successful bindings remain active.
+
 ## Install with VCC
 
 1. Open **VCC → Settings → Packages → Add Repository**.
@@ -126,6 +136,18 @@ The above is the machine configuration. A project needs **no file** for inherita
 
 Project modes: `inherit`, `actor` with an explicit `actorId`, or `robot`. An optional nonempty `libraryRoot` overrides the machine's library. An empty/omitted library inherits. Prototype-1 selection files remain pinned until explicitly migrated with `use-defaults`; that migration retains the local idle path.
 
+## Candidate verification
+
+The candidate was compiled and run in an existing Windows Unity 2022.3.22f1 / Worlds 3.10.2 consumer under `Packages`. Automated ClientSim Play checks used one local player and two players created by `ClientSimMain.SpawnRemotePlayer`:
+
+- Three distinct model instances and Animators, with provider/API agreement for six bones per player.
+- Moving one remote root updates only that player's skeleton. Evaluating the consumer's Humanoid animation on one remote does not animate the other.
+- Remote join/removal does not change the local Animator alias, camera position or eye height. Legacy and per-player ready callbacks have the expected scopes.
+- Remove one remote, spawn a replacement, restore all remaining Robots, unload the shared bundle, and re-enter Play without stale bindings.
+- Final Edit mode is clean, with no live model bindings. A review image captures all three actual models, not three unrelated project views.
+
+This is a **model replacement** check, not an input, Station, multiplayer networking or human playtest claim. The validation project originally had the new Input System disabled; the check temporarily enabled Both and supplied idle keyboard/mouse devices for batch mode, then restored the original settings. Configure ClientSim's required input backend separately for interactive use; this plugin does not modify project input settings.
+
 ## Compatibility and limitations
 
 Tested target: **Unity 2022.3.22f1, VRChat Worlds/ClientSim 3.10.2, Windows64, Built-in render pipeline**. This initial manifest pins Worlds `3.10.2` because the serialized binding is version-sensitive; broader SDK versions need explicit verification. Packages must match the Unity version stored in the export metadata. Do not downgrade or upgrade an unrelated SDK installation just to try the plugin; use a compatible project.
@@ -143,7 +165,7 @@ python scripts/build_release.py
 python -m unittest discover -s tests -v
 ```
 
-The build creates a ZIP with `package.json` at its root, a release `package.json`, `SHA256SUMS`, and `vpm/index.json` with `zipSHA256`. Generated ZIPs stay out of Git. The listing retains published versions; never delete old release downloads in use by projects.
+The default build creates a ZIP with `package.json` at its root, a release `package.json`, `SHA256SUMS`, and a candidate `dist/index.json` with `zipSHA256`. It leaves the public `vpm/index.json` unchanged. Use `--update-listing` only when preparing an authorized release. Generated ZIPs stay out of Git. The listing retains published versions; never delete old release downloads in use by projects.
 
 See [RELEASING.md](RELEASING.md) for the explicit publish steps. No service daemon, project registry, telemetry or cross-device synchronization is installed.
 

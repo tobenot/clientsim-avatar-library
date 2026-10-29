@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0-preview.1 (unpublished candidate)
+
+- Apply the selected appearance to all ClientSim-created players, including later joins.
+- Independent per-player model/Animator/provider state, with one shared bundle and isolated removal/restoration.
+- Keep local camera/eye calibration and legacy APIs local-only. Add `GetAnimator(playerId)`, `PlayerModelReady`, `players[]` and `failedPlayers[]`.
+- Find the SDK runtime main object even when it uses hidden/DontSave flags.
+- Real Packages consumer checks passed: local plus two remotes, six bones per player, isolated root movement and Humanoid animation, leave/rejoin, Robot restoration, bundle release and Play reentry.
+- Scope remains model replacement. No player-spawning, input, networking or game-mechanic implementation. All players share the configured character; per-player selection is not provided.
+- Runtime checks temporarily enabled the consumer's Input System and restored its original settings afterwards. No SDK source changes.
+
 ## 0.1.0
 
 Initial developer release.

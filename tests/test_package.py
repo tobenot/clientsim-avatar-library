@@ -24,6 +24,7 @@ class PackageChecks(unittest.TestCase):
         self.assertIn('"' + manifest['version'] + '"', (ROOT / 'Editor/ExternalActors.cs').read_text())
 
     def test_deterministic_source_zip_and_listing(self):
+        published_before = (ROOT / 'vpm/index.json').read_bytes()
         with tempfile.TemporaryDirectory(prefix='clientsim-package-') as tmp:
             first = module.build(output=Path(tmp) / 'one')
             second = module.build(output=Path(tmp) / 'two')
@@ -34,10 +35,11 @@ class PackageChecks(unittest.TestCase):
                 self.assertIn('Tools~/actors.py', z.namelist())
                 self.assertNotIn('device.py', z.namelist())
                 self.assertTrue(all(not n.startswith(('/', '../')) for n in z.namelist()))
-            listing = json.loads((ROOT / 'vpm/index.json').read_text())
+            listing = json.loads(Path(first['listing']).read_text())
             manifest = json.loads((ROOT / 'package.json').read_text())
             published = listing['packages'][manifest['name']]['versions'][manifest['version']]
             self.assertEqual(published['zipSHA256'], first['sha256'])
+            self.assertEqual((ROOT / 'vpm/index.json').read_bytes(), published_before)
 
     def test_meta_guids_unique(self):
         guids = []

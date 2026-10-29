@@ -57,6 +57,16 @@ The appearance comes from the bundle; animations belong to the consuming project
 
 Human entry: **Tools → Luobei → ClientSim Actors**. Default screen: inherit / another character / Robot. Machine setup and optional project animation/library controls are folded sections.
 
+## Multiple ClientSim players (0.2.0-preview.1 candidate)
+
+The project/machine selection applies to all ClientSim players, including later arrivals, without new configuration. Each has an independent instance and Animator, backed by one shared bundle. Per-player character selection is not implemented. Player creation, IDs and gameplay remain ClientSim-owned. Binding follows the public roster within about 0.2 seconds after readiness; do not query immediately after spawning and infer failure before the next reconcile tick.
+
+`ExternalActors.ActiveAnimator`, `ModelReady(Animator)` and top-level status avatar fields remain local-player-only. Use `GetAnimator(playerId)` and `PlayerModelReady(VRCPlayerApi, Animator)` for all players. Consumer callback errors are logged, not used to invalidate a successful model binding.
+
+Require `status.players[]` to cover the expected player IDs, unique `instanceId` and `animatorId`, and matching bones for each player. `boundPlayerCount` is the currently bound total, not the selected setting. `partially-loaded` means at least one bind failed; inspect `failedPlayers[]`, which must be empty for complete success. Remote `eyeError=-1` is intentional, because remote players do not own the local tracking camera. `Cleanup()` restores Robot state and stops binding until next Play.
+
+Development checks are in `tests/MultiplayerAvatarChecks.cs` (not shipped in the package). They are optional, project-specific tests, not normal installation steps. The checked candidate is not yet in the public VCC listing.
+
 ## Verify, don't infer
 
 1. `settings` reports machine/project files, effective config and field sources. `status.enabled/selectedActor` mean **configuration**, not a live load.

@@ -30,7 +30,7 @@ def package_members(root=ROOT):
     return paths
 
 
-def build(root=ROOT, output=None):
+def build(root=ROOT, output=None, update_listing=False):
     root = Path(root)
     output = Path(output or root / 'dist')
     manifest = json.loads((root / 'package.json').read_text(encoding='utf-8'))
@@ -53,8 +53,9 @@ def build(root=ROOT, output=None):
             item.external_attr = 0o100644 << 16
             z.writestr(item, (root / member).read_bytes(), compresslevel=9)
     sha = hashlib.sha256(archive.read_bytes()).hexdigest()
-    listing_path = root / 'vpm/index.json'
-    previous = json.loads(listing_path.read_text()) if listing_path.exists() else {}
+    published_listing = root / 'vpm/index.json'
+    listing_path = published_listing if update_listing else output / 'index.json'
+    previous = json.loads(published_listing.read_text()) if published_listing.exists() else {}
     versions = previous.get('packages', {}).get(name, {}).get('versions', {})
     versions[version] = dict(manifest, zipSHA256=sha)
     listing = dict(name='ClientSim Avatar Library', id='io.github.tobenot.clientsim-avatar-library.listing',
@@ -74,8 +75,9 @@ def build(root=ROOT, output=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--update-listing', action='store_true', help='Explicitly update the repository listing for an authorized release')
     args = parser.parse_args()
-    print(json.dumps(build(output=args.output), indent=2))
+    print(json.dumps(build(output=args.output, update_listing=args.update_listing), indent=2))
 
 
 if __name__ == '__main__':
