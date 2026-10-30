@@ -59,7 +59,7 @@ Inspect `status.players[].locomotion`: `automatic`, `mode`, `speed`, `motion`, `
 
 Human entry: **Tools → Luobei → ClientSim Actors**. Default screen: inherit / another character / Robot. Machine setup and optional project animation/library controls are folded sections.
 
-## Multiple ClientSim players (0.2.0-preview.3 candidate)
+## Multiple ClientSim players (0.2.0-preview.4 candidate)
 
 The project/machine selection applies to all ClientSim players, including later arrivals, without new configuration. Each has an independent instance and Animator, backed by one shared bundle. Per-player character selection is not implemented. Player creation, IDs and gameplay remain ClientSim-owned. Binding follows the public roster within about 0.2 seconds after readiness; do not query immediately after spawning and infer failure before the next reconcile tick.
 
@@ -71,7 +71,7 @@ Development checks are in `tests/MultiplayerAvatarChecks.cs` (not shipped in the
 
 ## First-person display
 
-The local avatar uses `PlayerLocal`. `ActorFirstPerson` temporarily switches readable skinned meshes to a Humanoid-weight-filtered limbs-only copy for the exact local player camera, restoring them on post-render. Other cameras retain the full model. No skeleton deformation or permanent mesh edit is used. A missing/unreadable mesh may not be filtered; check warnings and the real camera image, not only provider bones. Standing feet are partially visible; crouching has thigh occlusion. Do not claim full-body first-person, mirror, shadow or VR validation.
+The local avatar uses `PlayerLocal`. `ActorFirstPerson` filters only triangles with Humanoid Head/descendant influences for the local camera. Preserve chest, abdomen, pelvis and clothing, including their natural occlusion of the legs. Never hide the torso to make feet visible. Other cameras retain the full model; bone transforms and source meshes are unchanged. Unreadable meshes warn and remain unfiltered. Inspect the real player camera, not just bone/provider results. Crouch view alignment, mirrors, shadows and VR are not claimed.
 
 `tests/FirstPersonChecks.cs` captures the actual SDK camera at normal look limits and checks per-render restoration and cleanup. It is development-only, not an installed runtime dependency. Use the consumer's compatible Input System setup (`Both` if old input must remain) before manual Play.
 

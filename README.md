@@ -8,7 +8,7 @@ A developer-oriented, Editor-only plugin by **LuobeiLetters (tobenot)**. MIT-lic
 
 ## Multi-player preview
 
-This checkout is **0.2.0-preview.3**, a locally verified candidate, not a published VCC update. The public listing still provides 0.1.0 (local-player-only).
+This checkout is **0.2.0-preview.4**, a locally verified candidate, not a published VCC update. The public listing still provides 0.1.0 (local-player-only).
 
 In the candidate, the selected character applies to **every ClientSim-created player**, including players added during Play. Use ClientSim's normal player creation controls. The plugin does not spawn players or implement their behavior. All players use the same machine/project selection, with independent model instances, Animators and bone providers. No per-player library setup is required; choosing different characters per player is not implemented.
 
@@ -16,15 +16,15 @@ One AssetBundle is shared per Play session. The public player roster is reconcil
 
 `status.players[]` reports each player's ID, local/remote role, model instance, Animator and bone checks. Top-level avatar fields and `ActiveAnimator` remain **local-player-only** for existing consumers. Use `ExternalActors.GetAnimator(playerId)` and `PlayerModelReady(VRCPlayerApi, Animator)` for per-player adapters. Existing `ModelReady(Animator)` remains local-only. A failed player bind restores that player's Robot and is reported in `failedPlayers[]`; other successful bindings remain active.
 
-## First-person view (preview.3)
+## First-person view (preview.4)
 
-The local model is on ClientSim's `PlayerLocal` layer rather than inheriting the Robot mesh's `MirrorReflection` layer, which the player camera excludes. Looking down can now show your own legs and shoes.
+The local model uses ClientSim's `PlayerLocal` layer so the player's own camera can see it. The first-person view preserves the chest, abdomen, pelvis, limbs and clothing. Looking down naturally shows the chest; the body may occlude the feet. **Do not remove the torso merely to expose shoes.** This corrects preview.3's rejected limbs-only behavior.
 
-The player's own camera uses a **limbs-only view**: torso, pelvis, neck and head-weighted triangles are omitted while arms/hands and legs/feet remain. This prevents the face, torso and clothing from blocking the downward view. It is not a full-body first-person view. Filtering is derived once from Humanoid bone weights, with no named-avatar patch or per-frame mesh rebuild. Original source meshes, bone transforms and player APIs are unchanged. Other cameras receive the original complete meshes; nested camera render callbacks restore the outer view afterwards.
+Only triangles influenced by the Humanoid Head bone or its descendants are filtered for the exact local player camera, preventing face/hair clipping. Neck and torso are not part of the excluded bone set. Original meshes and bone transforms remain unchanged, and other cameras retain the complete model. Filtering is derived once from skin weights, not by avatar-specific names or per-frame mesh reconstruction.
 
-Verified in the existing consumer using the actual `PlayerCamera`, synthetic mouse input for looking down, and C for crouch/stand. Standing shows both shoes partially near the bottom edge. Crouching still has thigh occlusion and does **not** show both shoes completely. Forward view is clear and a separate camera retains the complete head/body/limbs. Per-camera mesh restoration, unchanged head transform and generated-mesh release at cleanup were also exercised. Actual mirror surfaces, shadows, VR/SRP and physical mouse operation are not claimed by this check.
+Verified in the existing consumer with the actual PlayerCamera, synthetic mouse look and C for crouch/stand. Standing downward view shows chest and clothing without visible face/hair. Crouching retains the body and can fill much of the downward view; complete feet visibility and ideal crouch eye alignment are not claimed. Forward view, separate-camera full appearance, per-render mesh restoration, unchanged head transform and cleanup were checked. Physical mouse operation, mirror surfaces, shadows and VR/SRP are unverified.
 
-Unreadable meshes are left unfiltered with a warning rather than failing avatar loading. Unusual weighting, rigid attachments and different clothing may require separate adaptation. The check does not change camera FOV, culling mask, near clip, or the SDK's 70-degree downward pitch limit.
+Unreadable meshes are left unfiltered with a warning. Unusual weights, rigid head attachments or hair not following Head may need separate adaptation. Camera FOV, culling mask, near clip and SDK pitch limit remain unchanged.
 
 ## Install with VCC
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0-preview.4 (unpublished candidate)
+
+- Correct the rejected limbs-only first-person policy: retain chest, abdomen, pelvis and clothing with natural body occlusion.
+- Restrict mesh filtering to Head and its descendants. Keep neck/torso geometry rather than cutting it to reveal feet.
+- Actual PlayerCamera downward captures show the chest/clothing without face/hair. Verify forward view, separate-camera complete avatar, mesh/bone restoration and generated-mesh cleanup. Crouch body occlusion remains, not a failure to be hidden by deleting torso geometry.
+
 ## 0.2.0-preview.3 (unpublished candidate)
 
 - Fix local-avatar invisibility in the actual first-person camera by using PlayerLocal instead of the Robot mesh's MirrorReflection layer.

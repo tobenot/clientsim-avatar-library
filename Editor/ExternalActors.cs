@@ -18,7 +18,7 @@ namespace Luobei.ClientSimActors {
  public Vector3 viewPosition;public string[] dependencies=new string[0];
 }
 [InitializeOnLoad] public static class ExternalActors {
- public const string Version="0.2.0-preview.3";
+ public const string Version="0.2.0-preview.4";
  public static string Project=>Path.GetFullPath(Application.dataPath+"/..").Replace('\\','/');
  public static string ConfigPath=>Project+"/UserSettings/LuobeiClientSimActor.json";
  public static string Mailbox=>Project+"/UserSettings/LuobeiClientSimActors";
