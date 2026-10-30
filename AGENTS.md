@@ -53,11 +53,13 @@ No JSON at all is required for inherited character selection. If a project suppl
 
 File: `UserSettings/LuobeiClientSimActor.json`. Optional `mode` values: `inherit`, `actor`, `robot`. With `actor`, supply `actorId`. An optional nonempty `libraryRoot` is a deliberate project library override. Empty or omitted strings inherit. Do not put absolute machine paths into committed project files.
 
-The appearance comes from the bundle; animations belong to the consuming project. No supplied idle controller means no additional idle animation, not automatic discovery of an arbitrary project controller. A custom Station adapter still belongs to its project. Generic loading does not install a particular petrification mechanic.
+The appearance comes from the bundle. Empty `idleControllerPath` selects bundled default locomotion, driven by actual ClientSim movement and local stance. An explicit project Controller owns its animation and receives no automatic locomotion parameters. Do not write a project path merely to enable normal walking/running/crouching. Custom Station/PlayableGraph output still belongs to a project adapter. Generic loading does not install a petrification mechanic.
+
+Inspect `status.players[].locomotion`: `automatic`, `mode`, `speed`, `motion`, `crouching`, `grounded`, `fault`. The driver yields to a replaced/disabled Animator or local Station. A fault is recorded once and stops that player's driver, without interrupting roster reconciliation. `project-controller`/`external-animation`/`station` are intentional ownership states, not binding failures. Remote stance is not inferred from the local keyboard. See README for movement and verification boundaries.
 
 Human entry: **Tools → Luobei → ClientSim Actors**. Default screen: inherit / another character / Robot. Machine setup and optional project animation/library controls are folded sections.
 
-## Multiple ClientSim players (0.2.0-preview.1 candidate)
+## Multiple ClientSim players (0.2.0-preview.2 candidate)
 
 The project/machine selection applies to all ClientSim players, including later arrivals, without new configuration. Each has an independent instance and Animator, backed by one shared bundle. Per-player character selection is not implemented. Player creation, IDs and gameplay remain ClientSim-owned. Binding follows the public roster within about 0.2 seconds after readiness; do not query immediately after spawning and infer failure before the next reconcile tick.
 

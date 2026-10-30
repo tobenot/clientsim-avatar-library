@@ -8,7 +8,7 @@ A developer-oriented, Editor-only plugin by **LuobeiLetters (tobenot)**. MIT-lic
 
 ## Multi-player preview
 
-This checkout is **0.2.0-preview.1**, a locally verified candidate, not a published VCC update. The public listing still provides 0.1.0 (local-player-only).
+This checkout is **0.2.0-preview.2**, a locally verified candidate, not a published VCC update. The public listing still provides 0.1.0 (local-player-only).
 
 In the candidate, the selected character applies to **every ClientSim-created player**, including players added during Play. Use ClientSim's normal player creation controls. The plugin does not spawn players or implement their behavior. All players use the same machine/project selection, with independent model instances, Animators and bone providers. No per-player library setup is required; choosing different characters per player is not implemented.
 
@@ -75,7 +75,11 @@ Unity's bundle builder uses temporary assets under `Assets/Luobei/ClientSimActor
 
 ### Animations belong to the World
 
-The avatar's own Humanoid skeleton is retained. An optional idle Controller comes from the consumer project, selected as a Unity object in **Project animation / optional library override**. Leaving it empty means no additional idle animation, not automatic discovery of arbitrary locomotion.
+The avatar's own Humanoid skeleton is retained. **Leave the project animation Controller empty for the bundled default locomotion**: idle, forward walk/run, crouch idle/move and a basic airborne loop. Actual ClientSim speed and local stance drive the appearance, with root motion disabled. This does not reuse the Robot's Animator or replace ClientSim input/movement. No per-project motion paths are required.
+
+An explicitly configured project Controller takes priority and is not automatically driven. The existing `idleControllerPath` field keeps its name for compatibility. The automatic driver also yields when that Animator is disabled, its controller is replaced, or the local player is in a Station. Restore the default controller / leave the Station to resume. PlayableGraph-only overrides should disable the Animator or use a project adapter for explicit output ownership.
+
+Remote players get their own animation driver, never the local keyboard/stance. When the SDK exposes no velocity, small continuous root movement is measured with nominal 2 m/s walk and 4 m/s run thresholds. Remote crouch tracking is not supplied by this plugin. The bundled Humanoid clips are Quaternius Standard CC0 assets, separately attributed in `Editor/Locomotion/NOTICE.md` and `THIRD-PARTY.md`.
 
 Humanoid clips can be retargeted. Transform-path-bound wardrobe/material/face curves require their own adaptation. Custom Station output handoff may require a project-owned adapter; this package does **not** install a petrification mechanic or claim every Station system is automatically compatible.
 
@@ -146,7 +150,7 @@ The candidate was compiled and run in an existing Windows Unity 2022.3.22f1 / Wo
 - Remove one remote, spawn a replacement, restore all remaining Robots, unload the shared bundle, and re-enter Play without stale bindings.
 - Final Edit mode is clean, with no live model bindings. A review image captures all three actual models, not three unrelated project views.
 
-This is a **model replacement** check, not an input, Station, multiplayer networking or human playtest claim. The validation project originally had the new Input System disabled; the check temporarily enabled Both and supplied idle keyboard/mouse devices for batch mode, then restored the original settings. Configure ClientSim's required input backend separately for interactive use; this plugin does not modify project input settings.
+Those multiplayer checks are **model replacement** checks, not input, Station, multiplayer networking or human playtest claims. A separate preview.2 batch check fed W/Shift/C into Unity Input System and observed ClientSim movement, animated leg cycles, crouched body height, standing restoration, remote isolation and temporary project-controller takeover/resumption. Its 18-second fixed-step engine-camera video is not physical keyboard, desktop focus, native-client or human playtest evidence. The validation project originally had the new Input System disabled; the check temporarily enabled Both and supplied idle keyboard/mouse devices for batch mode, then restored the original settings. Configure ClientSim's required input backend separately for interactive use; this plugin does not modify project input settings.
 
 ## Compatibility and limitations
 
@@ -156,7 +160,7 @@ The installed ClientSim provider exposes bone reads but not a public custom-avat
 
 Verified during development: one appearance package shared by two existing Worlds, live LocalPlayer provider/API bone consistency, initial standing eye calibration, and a project-specific complete Station lifecycle with output restoration, walking and reentry. The VPM ZIP was then installed through the official VPM CLI with Unity closed; after reopening, the `Packages` Editor assembly loaded the same external character, inherited the machine defaults, matched the six queried player bones and evaluated the consumer's own Humanoid animation. This packaged-consumer check is not a repeat of the complete custom Station lifecycle. See [CHANGELOG.md](CHANGELOG.md).
 
-Not verified or provided: another avatar's full compatibility, arbitrary SDK/Unity versions, native VRChat avatar switching, VR/FBT, Avatar FX/expressions, PhysBones, complete locomotion blending, live hot-swap or a generic Station adapter. Initial standing eye calibration does not prove crouch/prone/rescaling behavior. This is an Editor tool; uploaded Worlds do not read users' local avatar libraries.
+Not verified or provided: another avatar's full compatibility, arbitrary SDK/Unity versions, native VRChat avatar switching, VR/FBT, Avatar FX/expressions, PhysBones, direction-aware strafing/backward locomotion, prone animation, live hot-swap or a generic Station adapter. Local crouch body animation was exercised; full head/eye alignment through crouch, prone or rescaling remains unverified. The basic airborne loop is included but not part of the walk/run/crouch runtime acceptance. This is an Editor tool; uploaded Worlds do not read users' local avatar libraries.
 
 ## Build / maintain
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0-preview.2 (unpublished candidate)
+
+- Add bundled Quaternius Standard CC0 Humanoid clips and a default idle/walk/run/crouch controller. No avatar, source FBX or material payload.
+- Read ClientSim velocity/local stance each update. Keep movement, input and player creation SDK-owned; root motion is disabled.
+- Yield to project controllers, replaced/disabled Animators and local Stations. Keep per-player drivers isolated and report a driver fault once. Remote speed settings are not read through unsupported local-only SDK calls.
+- Actual Input System W/Shift/C automation exercised walk/run leg animation, crouch/stand body height, remote isolation and project-controller takeover/resumption in the existing Packages consumer. Includes an 18-second fixed-step engine-camera capture, not human/native-client proof.
+- Local crouch tracking/eye alignment, directional strafing/backward motion, prone, remote crouch and arbitrary Station adapters are not claimed.
+
 ## 0.2.0-preview.1 (unpublished candidate)
 
 - Apply the selected appearance to all ClientSim-created players, including later joins.

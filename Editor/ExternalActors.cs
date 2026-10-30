@@ -18,7 +18,7 @@ namespace Luobei.ClientSimActors {
  public Vector3 viewPosition;public string[] dependencies=new string[0];
 }
 [InitializeOnLoad] public static class ExternalActors {
- public const string Version="0.2.0-preview.1";
+ public const string Version="0.2.0-preview.2";
  public static string Project=>Path.GetFullPath(Application.dataPath+"/..").Replace('\\','/');
  public static string ConfigPath=>Project+"/UserSettings/LuobeiClientSimActor.json";
  public static string Mailbox=>Project+"/UserSettings/LuobeiClientSimActors";
@@ -33,6 +33,7 @@ namespace Luobei.ClientSimActors {
   public GameObject instance;public Animator animator,robot;public bool robotEnabled;
   public Renderer[] renderers;public bool[] rendererEnabled;
   public Transform trackingHead;public Vector3 savedHeadLocalPosition;public float oldHeight;public bool heightChanged;
+  public ActorLocomotion locomotion;
  }
  sealed class Failure {public ClientSimPlayer player;public string error;}
  static readonly Dictionary<int,Binding> bindings=new Dictionary<int,Binding>();
@@ -69,7 +70,7 @@ namespace Luobei.ClientSimActors {
    animator=a?a.name:null,animatorId=a?a.GetInstanceID():0,avatar=a&&a.avatar?a.avatar.name:null,playerId=local?.id??0,
    controller=a?AssetDatabase.GetAssetPath(a.runtimeAnimatorController):null,defaultRendererVisible=DefaultVisible(local),eyeError=EyeError(local),
    bundlePath=package!=null&&selection!=null?Path.Combine(PackageDir(selection),package.bundleFile):null,bones=BoneStatus(local),
-   boundPlayerCount=bindings.Count,players=bindings.Values.OrderBy(b=>b.id).Select(b=>new{playerId=b.id,isLocal=b.isLocal,playerName=b.player&&b.player.Player!=null?b.player.Player.displayName:null,loadedActor=package?.id,animatorId=b.animator?b.animator.GetInstanceID():0,instanceId=b.instance?b.instance.GetInstanceID():0,defaultRendererVisible=DefaultVisible(b),eyeError=EyeError(b),bones=BoneStatus(b)}).ToArray(),
+   boundPlayerCount=bindings.Count,players=bindings.Values.OrderBy(b=>b.id).Select(b=>new{playerId=b.id,isLocal=b.isLocal,playerName=b.player&&b.player.Player!=null?b.player.Player.displayName:null,loadedActor=package?.id,animatorId=b.animator?b.animator.GetInstanceID():0,instanceId=b.instance?b.instance.GetInstanceID():0,locomotion=b.locomotion?.Status(),defaultRendererVisible=DefaultVisible(b),eyeError=EyeError(b),bones=BoneStatus(b)}).ToArray(),
    failedPlayers=failures.OrderBy(kv=>kv.Key).Select(kv=>new{playerId=kv.Key,error=kv.Value.error}).ToArray()};
  }
  static bool DefaultVisible(Binding b)=>b?.renderers!=null&&b.renderers.Any(r=>r&&r.enabled);
@@ -89,6 +90,7 @@ namespace Luobei.ClientSimActors {
   if(s==PlayModeStateChange.EnteredEditMode){phase="edit";WriteStatus();}
  }
  static void Tick(){
+  if(EditorApplication.isPlaying&&!EditorApplication.isCompiling)foreach(var b in bindings.Values)b.locomotion?.Update();
   if(EditorApplication.timeSinceStartup<nextTick)return;nextTick=EditorApplication.timeSinceStartup+.2;
   if(EditorApplication.isCompiling||EditorApplication.isUpdating)return;
   if(EditorApplication.isPlaying&&running){
@@ -140,6 +142,7 @@ namespace Luobei.ClientSimActors {
   if(prefab.GetComponentsInChildren<MonoBehaviour>(true).Length>0)throw new InvalidDataException("Appearance package must not require MonoBehaviour scripts");
   BaseController=string.IsNullOrEmpty(selection.idleControllerPath)?null:AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(selection.idleControllerPath);
   if(!string.IsNullOrEmpty(selection.idleControllerPath)&&!BaseController)throw new InvalidDataException("Project idle controller not found: "+selection.idleControllerPath);
+  if(!BaseController)BaseController=ActorLocomotion.DefaultController();
   prepared=true;
  }
  static Binding Bind(ClientSimPlayer target){
@@ -166,6 +169,7 @@ namespace Luobei.ClientSimActors {
     b.instance.transform.localScale=Vector3.one/b.manager.transform.lossyScale.y;
     if(b.trackingHead)b.trackingHead.position=b.instance.transform.TransformPoint(package.viewPosition);
    }
+   b.locomotion=new ActorLocomotion(target,a,BaseController);
    return b;
   }catch{Restore(b);throw;}
  }
@@ -176,6 +180,7 @@ namespace Luobei.ClientSimActors {
  }
  static void Restore(Binding b){
   try{
+   b.locomotion?.Dispose();
    if(b.manager&&b.robot)SetAnimator(b.manager,b.robot);
   }finally{
    if(b.robot)b.robot.enabled=b.robotEnabled;
