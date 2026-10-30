@@ -8,13 +8,23 @@ A developer-oriented, Editor-only plugin by **LuobeiLetters (tobenot)**. MIT-lic
 
 ## Multi-player preview
 
-This checkout is **0.2.0-preview.2**, a locally verified candidate, not a published VCC update. The public listing still provides 0.1.0 (local-player-only).
+This checkout is **0.2.0-preview.3**, a locally verified candidate, not a published VCC update. The public listing still provides 0.1.0 (local-player-only).
 
 In the candidate, the selected character applies to **every ClientSim-created player**, including players added during Play. Use ClientSim's normal player creation controls. The plugin does not spawn players or implement their behavior. All players use the same machine/project selection, with independent model instances, Animators and bone providers. No per-player library setup is required; choosing different characters per player is not implemented.
 
 One AssetBundle is shared per Play session. The public player roster is reconciled every 0.2 seconds once ClientSim is ready. Leaving players release only their own model. Local eye calibration is never applied to remote players. Exit Play or call `ExternalActors.Cleanup()` to restore saved Robot providers/renderers and unload the bundle; explicit cleanup remains in Robot mode until the next Play.
 
 `status.players[]` reports each player's ID, local/remote role, model instance, Animator and bone checks. Top-level avatar fields and `ActiveAnimator` remain **local-player-only** for existing consumers. Use `ExternalActors.GetAnimator(playerId)` and `PlayerModelReady(VRCPlayerApi, Animator)` for per-player adapters. Existing `ModelReady(Animator)` remains local-only. A failed player bind restores that player's Robot and is reported in `failedPlayers[]`; other successful bindings remain active.
+
+## First-person view (preview.3)
+
+The local model is on ClientSim's `PlayerLocal` layer rather than inheriting the Robot mesh's `MirrorReflection` layer, which the player camera excludes. Looking down can now show your own legs and shoes.
+
+The player's own camera uses a **limbs-only view**: torso, pelvis, neck and head-weighted triangles are omitted while arms/hands and legs/feet remain. This prevents the face, torso and clothing from blocking the downward view. It is not a full-body first-person view. Filtering is derived once from Humanoid bone weights, with no named-avatar patch or per-frame mesh rebuild. Original source meshes, bone transforms and player APIs are unchanged. Other cameras receive the original complete meshes; nested camera render callbacks restore the outer view afterwards.
+
+Verified in the existing consumer using the actual `PlayerCamera`, synthetic mouse input for looking down, and C for crouch/stand. Standing shows both shoes partially near the bottom edge. Crouching still has thigh occlusion and does **not** show both shoes completely. Forward view is clear and a separate camera retains the complete head/body/limbs. Per-camera mesh restoration, unchanged head transform and generated-mesh release at cleanup were also exercised. Actual mirror surfaces, shadows, VR/SRP and physical mouse operation are not claimed by this check.
+
+Unreadable meshes are left unfiltered with a warning rather than failing avatar loading. Unusual weighting, rigid attachments and different clothing may require separate adaptation. The check does not change camera FOV, culling mask, near clip, or the SDK's 70-degree downward pitch limit.
 
 ## Install with VCC
 

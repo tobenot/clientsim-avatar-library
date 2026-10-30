@@ -18,7 +18,7 @@ namespace Luobei.ClientSimActors {
  public Vector3 viewPosition;public string[] dependencies=new string[0];
 }
 [InitializeOnLoad] public static class ExternalActors {
- public const string Version="0.2.0-preview.2";
+ public const string Version="0.2.0-preview.3";
  public static string Project=>Path.GetFullPath(Application.dataPath+"/..").Replace('\\','/');
  public static string ConfigPath=>Project+"/UserSettings/LuobeiClientSimActor.json";
  public static string Mailbox=>Project+"/UserSettings/LuobeiClientSimActors";
@@ -33,7 +33,7 @@ namespace Luobei.ClientSimActors {
   public GameObject instance;public Animator animator,robot;public bool robotEnabled;
   public Renderer[] renderers;public bool[] rendererEnabled;
   public Transform trackingHead;public Vector3 savedHeadLocalPosition;public float oldHeight;public bool heightChanged;
-  public ActorLocomotion locomotion;
+  public ActorLocomotion locomotion;public ActorFirstPerson firstPerson;
  }
  sealed class Failure {public ClientSimPlayer player;public string error;}
  static readonly Dictionary<int,Binding> bindings=new Dictionary<int,Binding>();
@@ -156,7 +156,9 @@ namespace Luobei.ClientSimActors {
    b.instance.transform.SetParent(b.manager.transform,false);b.instance.transform.localPosition=Vector3.zero;b.instance.transform.localRotation=Quaternion.identity;
    b.instance.transform.localScale=Vector3.one/b.manager.transform.lossyScale.y;
    var a=b.animator;a.runtimeAnimatorController=BaseController;a.applyRootMotion=false;a.cullingMode=AnimatorCullingMode.AlwaysAnimate;a.enabled=true;
-   foreach(var t in b.instance.GetComponentsInChildren<Transform>(true)){t.gameObject.layer=b.robot.gameObject.layer;t.gameObject.hideFlags=HideFlags.DontSave;}
+   int modelLayer=b.isLocal?LayerMask.NameToLayer("PlayerLocal"):b.robot.gameObject.layer;
+   if(modelLayer<0)throw new InvalidOperationException("ClientSim PlayerLocal layer missing");
+   foreach(var t in b.instance.GetComponentsInChildren<Transform>(true)){t.gameObject.layer=modelLayer;t.gameObject.hideFlags=HideFlags.DontSave;}
    foreach(var skin in b.instance.GetComponentsInChildren<SkinnedMeshRenderer>(true))skin.updateWhenOffscreen=true;
    b.instance.SetActive(true);a.Rebind();if(BaseController)a.Update(0);
    SetAnimator(b.manager,a);
@@ -169,6 +171,7 @@ namespace Luobei.ClientSimActors {
     b.instance.transform.localScale=Vector3.one/b.manager.transform.lossyScale.y;
     if(b.trackingHead)b.trackingHead.position=b.instance.transform.TransformPoint(package.viewPosition);
    }
+   if(b.isLocal)b.firstPerson=new ActorFirstPerson(target,a);
    b.locomotion=new ActorLocomotion(target,a,BaseController);
    return b;
   }catch{Restore(b);throw;}
@@ -180,7 +183,7 @@ namespace Luobei.ClientSimActors {
  }
  static void Restore(Binding b){
   try{
-   b.locomotion?.Dispose();
+   b.firstPerson?.Dispose();b.locomotion?.Dispose();
    if(b.manager&&b.robot)SetAnimator(b.manager,b.robot);
   }finally{
    if(b.robot)b.robot.enabled=b.robotEnabled;

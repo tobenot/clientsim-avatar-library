@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0-preview.3 (unpublished candidate)
+
+- Fix local-avatar invisibility in the actual first-person camera by using PlayerLocal instead of the Robot mesh's MirrorReflection layer.
+- Add render-only first-person limbs filtering derived from Humanoid skin weights. Keep original full meshes for other cameras, restore nested render state, and release generated meshes during cleanup.
+- Actual PlayerCamera + synthetic mouse/C checks show standing legs/shoes, a clear forward view, and the original full avatar in a separate camera. Standing shoes are partially framed; crouching still has thigh occlusion, not complete visibility of both feet.
+- Keep camera culling/FOV/near clip and SDK pitch limit unchanged. No mirror, shadow, VR or full-body first-person claim.
+
 ## 0.2.0-preview.2 (unpublished candidate)
 
 - Add bundled Quaternius Standard CC0 Humanoid clips and a default idle/walk/run/crouch controller. No avatar, source FBX or material payload.
