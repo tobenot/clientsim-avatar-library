@@ -1,7 +1,6 @@
 # Third-party dependencies and assets
 
-This version contains the plugin's source and documentation, licensed under MIT.
-It contains no animation clips or controllers.
+This version contains the plugin's source, documentation and generated Controller under MIT, and separately licensed CC0 clips for an optional, default-off motion preview.
 It does not redistribute Unity, the VRChat SDK, Newtonsoft.Json, avatars, clothing,
 textures, shaders, purchased assets or private project files.
 
@@ -17,9 +16,9 @@ textures, shaders, purchased assets or private project files.
   texture or shader. The plugin's MIT license applies to this plugin, not to
   resources processed by it.
 
-## Historical animation assets
+## Optional preview animation assets
 
-Earlier unpublished preview.2–4 included Quaternius CC0 clips and their attribution. Those assets are removed from this appearance-only version. Their original license and provenance remain in the corresponding Git history; this version does not redistribute them.
+`Editor/Locomotion/*.anim` derives from the recorded Quaternius Universal Animation Library Standard in-place Humanoid source. Clips are CC0 1.0, not relicensed MIT. Exact source SHA-256 and selected takes are recorded in `Editor/Locomotion/NOTICE.md`; the supplied dedication is retained byte-for-byte in `QUATERNIUS-LICENSE.txt`. No source FBX, avatar mesh, texture or VRChat AV3 animation assets are bundled. The preview Controller and parameter adapter are plugin code, not an official VRChat animation runtime.
 
 Primary technical references:
 

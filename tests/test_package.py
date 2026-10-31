@@ -41,17 +41,28 @@ class PackageChecks(unittest.TestCase):
             self.assertEqual(published['zipSHA256'], first['sha256'])
             self.assertEqual((ROOT / 'vpm/index.json').read_bytes(), published_before)
 
-    def test_appearance_only_scope(self):
+    def test_default_appearance_only_and_optional_motion_scope(self):
         source = (ROOT / 'Editor/ExternalActors.cs').read_text()
-        for forbidden in ('ActorLocomotion', 'ActorFirstPerson', 'SetAvatarEyeHeightByMeters',
+        for forbidden in ('ActorFirstPerson', 'SetAvatarEyeHeightByMeters',
                           'LayerMask.NameToLayer("PlayerLocal")', 'b.robot.enabled=false',
                           'trackingHead.position=', 'a.Rebind()', 'a.Update('):
             self.assertNotIn(forbidden, source)
         self.assertIn('a.runtimeAnimatorController=b.robot.runtimeAnimatorController', source)
         self.assertIn('int modelLayer=b.robot.gameObject.layer', source)
         members = set(module.package_members())
-        self.assertFalse(any(p.endswith(('.anim', '.controller', '.fbx', '.bundle')) for p in members))
-        self.assertFalse(any('ActorFirstPerson' in p or 'ActorLocomotion' in p for p in members))
+        self.assertFalse(any(p.endswith(('.fbx', '.bundle')) for p in members))
+        self.assertFalse(any('ActorFirstPerson' in p for p in members))
+        self.assertIn('if(selection.basicLocomotion&&!a.runtimeAnimatorController)', source)
+        self.assertIn('b.locomotion?.Dispose()', source)
+        settings = (ROOT / 'Editor/ActorSettings.cs').read_text()
+        self.assertIn('public bool basicLocomotion;', settings)
+        self.assertNotIn('basicLocomotion=true', settings)
+        self.assertIn('basicLocomotion=p.basicLocomotion', settings)
+        for action in ('motion-on', 'motion-off'):
+            self.assertIn(action, source)
+            self.assertIn(action, (ROOT / 'Tools~/actors.py').read_text())
+        self.assertTrue(all(p.startswith('Editor/Locomotion/') for p in members if p.endswith(('.anim', '.controller'))))
+        self.assertIn('Editor/Locomotion/QUATERNIUS-LICENSE.txt', members)
 
     def test_meta_guids_unique(self):
         guids = []

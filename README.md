@@ -8,11 +8,11 @@ A developer-oriented, Editor-only plugin by **LuobeiLetters (tobenot)**. MIT-lic
 
 ## Multi-player preview
 
-**0.2.0-preview.5 is an unpublished appearance-only candidate.** Earlier preview.2–4 animation and first-person adaptations exceeded this scope and are removed. The public VCC listing remains 0.1.0.
+**0.2.0-preview.6 is an unpublished candidate with an optional basic locomotion preview, off by default.** The public VCC listing remains 0.1.0. The default remains appearance-only; head/body filtering and camera/tracking changes from earlier previews are not restored.
 
-The selected character applies to every ClientSim-created player, including later joins. Each player has an independent model instance, Animator and bone-provider binding, while one external AssetBundle is shared per Play session. Player creation, input, movement, animation and camera policy remain ClientSim-owned.
+The selected character applies to every ClientSim-created player, including later joins. Each player has an independent model instance, Animator and bone-provider binding, while one external AssetBundle is shared per Play session. Player creation, input, movement and camera policy remain ClientSim-owned. Animation is unchanged unless this project explicitly enables the separate preview described below.
 
-The replacement inherits the installed Robot's controller (including `null`), Animator settings, appearance transform and layer. The original Robot Animator remains enabled; only its renderers are hidden while the replacement is bound. There is no bundled animation controller, motion driver, head/body mesh filter, eye-height adjustment or camera movement. If ClientSim does not animate the Robot, this plugin does not add animations. Inheriting the Robot's rendering layer also means it does not force the local body into a camera that excludes that layer.
+The replacement inherits the installed Robot's controller (including `null`), Animator settings, appearance transform and layer. The original Robot Animator remains enabled; only its renderers are hidden while the replacement is bound. With the preview switch off, no controller or motion driver is added. With it on, a bundled controller is used only when the Robot has none. There is no head/body mesh filter, eye-height adjustment or camera movement. Inheriting the Robot's rendering layer also means it does not force the local body into a camera that excludes that layer.
 
 Leaving players release only their own model. Exit Play or call `ExternalActors.Cleanup()` to restore saved Robot providers/renderers and unload the shared bundle. Explicit cleanup remains in Robot mode until the next Play.
 
@@ -77,7 +77,13 @@ Unity's bundle builder uses temporary assets under `Assets/Luobei/ClientSimActor
 
 ### Animation ownership
 
-The appearance package supplies a valid Humanoid skeleton, not an avatar runtime. The loader inherits the installed Robot's current Animator configuration without adding an animation system. `idleControllerPath` is retained in old configuration files for compatibility but is ignored; no Controller selection UI is provided.
+The appearance package supplies a valid Humanoid skeleton, not an avatar runtime. By default the loader inherits the installed Robot's Animator configuration. `idleControllerPath` is retained for compatibility but ignored.
+
+**Optional switch:** open **Tools → Luobei → ClientSim Actors**, tick **Basic locomotion preview**, then click **Save this project**. Stop and enter Play again. Untick and save to return to appearance-only next Play. The switch is project-only, defaults off for absent/legacy settings, and is preserved when changing characters or choosing machine defaults. It does nothing when external characters are disabled.
+
+When enabled and the Robot has no Controller, the plugin assigns its bundled Humanoid controller, disables root motion, and reads ClientSim velocity/local stance to drive idle, walking, running, crouching and a basic airborne loop. Per-player drivers are independent. The driver yields when a consumer replaces/disables the Animator and resumes if its own Controller returns. Robot animation, input and tracking are not modified.
+
+This is a **plugin-provided approximation**, not ClientSim's original animation or full VRChat Avatar simulation. Actions derive from the recorded Quaternius CC0 source, not the VRChat AV3 assets. Directional strafing/backward clips, prone, remote crouch, Station animation and Avatar FX/IK/expressions are not provided. The switch does not force the local body into first-person cameras or calibrate its view point.
 
 Project-owned gameplay may consume `ActiveAnimator` or the per-player API, as a separate adapter. This package does not install a Station or petrification mechanic. Humanoid retargeting and transform-path-bound material/wardrobe animations remain responsibilities of those consumers.
 
@@ -100,6 +106,10 @@ python Packages/io.github.tobenot.clientsim-avatar-library/Tools~/actors.py sett
 python Packages/io.github.tobenot.clientsim-avatar-library/Tools~/actors.py select --actor another-character
 python Packages/io.github.tobenot.clientsim-avatar-library/Tools~/actors.py disable
 python Packages/io.github.tobenot.clientsim-avatar-library/Tools~/actors.py use-defaults
+
+# Optional basic animation, project-only and applied next Play:
+python Packages/io.github.tobenot.clientsim-avatar-library/Tools~/actors.py motion-on
+python Packages/io.github.tobenot.clientsim-avatar-library/Tools~/actors.py motion-off
 ```
 
 `--project /absolute/World` targets another local installed project. The CLI does not open Unity, enter Play, export assets or upload anything. `status.selectedActor` is configuration; **`phase=loaded` and `loadedActor`** prove live binding. `settings` reports the effective config and where each value comes from.
@@ -132,7 +142,8 @@ The above is the machine configuration. A project needs **no file** for inherita
 {
   "schemaVersion": 2,
   "mode": "actor",
-  "actorId": "my-character"
+  "actorId": "my-character",
+  "basicLocomotion": false
 }
 ```
 
@@ -140,11 +151,15 @@ Project modes: `inherit`, `actor` with an explicit `actorId`, or `robot`. An opt
 
 ## Candidate verification
 
+The preview.6 switch was exercised in the same Packages consumer through **off → on → off** Play sessions. Off retained the SDK Controller/Animator policy with no motion driver. On used Input System W/Shift/C input through ClientSim, observed walking/running leg cycles and crouch/stand hip movement, kept the remote player isolated, and yielded/resumed when the consumer replaced/restored the Controller. The final off session again had no added Controller/driver. Original project settings were restored byte-for-byte and the run ended in clean Edit mode with Unity exit code 0. This is automated Editor/ClientSim evidence, not physical keyboard, native-client, VR or full Avatar-system validation.
+
+### Earlier appearance-only baseline
+
 The appearance-only candidate was exercised in the existing Packages consumer (Unity 2022.3.22f1, Worlds 3.10.2, Windows/Built-in), with one local and two SDK-created remote players. It retained per-player models/bones and the SDK controller/layer/Animator policy, left the appearance meshes unmodified, handled removal/rejoin, restored Robot providers/renderers, released the shared bundle and reentered Play. It finished in clean Edit mode. The existing `tests/MultiplayerAvatarChecks.cs` records this bounded lifecycle; its separate review camera is appearance evidence, not a claim of first/third-person user interaction or a full Avatar runtime.
 
 The installed Robot had no animation Controller. The replacement therefore also had none. The local Robot layer was MirrorReflection, while remote players used Player. The sample character's package view point differed from the unchanged SDK head tracking by approximately 0.424 m; the loader did not compensate. This is an observed view-point offset, not a measured vertical-only error or a camera-calibration feature to add silently. Temporary stale compiler references to removed source files appeared during initial import; Unity rebuilt its compilation graph and subsequently executed both Play cycles, ending with exit code 0. No error-free-import claim is made.
 
-Historical preview.2–4 motion and first-person recordings are superseded as design choices. They do not establish correctness of the appearance-only candidate. The plugin does not alter the consumer's input backend.
+The optional preview reuses the recorded CC0 motion assets/driver, not the rejected head/body/camera adaptations. Earlier recordings do not establish correctness of the new switch. The plugin does not alter the consumer's input backend.
 
 ## Compatibility and limitations
 
@@ -154,7 +169,7 @@ The installed ClientSim provider exposes bone reads but not a public custom-avat
 
 Historical development exercised external loading in two Worlds and a project-specific Station lifecycle. Those results refer to their recorded earlier versions, not a repeat of Station integration for this candidate.
 
-Not provided: arbitrary SDK/Unity compatibility, native VRChat avatar switching, VR/FBT, Avatar FX/expressions, PhysBones, custom locomotion, first-person body adaptation, live hot-swap or a generic Station adapter. No automatic avatar-height calibration is performed, so appearance height and SDK tracking height can differ. Uploaded Worlds do not read users' local avatar libraries.
+Not provided: arbitrary SDK/Unity compatibility, native VRChat avatar switching, VR/FBT, Avatar FX/expressions, PhysBones, a full client locomotion runtime, first-person body adaptation, live hot-swap or a generic Station adapter. No automatic avatar-height calibration is performed, so appearance height and SDK tracking height can differ. Uploaded Worlds do not read users' local avatar libraries.
 
 ## Build / maintain
 

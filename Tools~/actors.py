@@ -10,7 +10,7 @@ import sys
 import time
 import uuid
 
-ACTIONS = ('list', 'status', 'settings', 'validate', 'select', 'disable', 'use-defaults', 'machine-set')
+ACTIONS = ('list', 'status', 'settings', 'validate', 'select', 'disable', 'use-defaults', 'machine-set', 'motion-on', 'motion-off')
 
 
 def exchange(project: Path, action: str, values: dict, timeout: float = 30,

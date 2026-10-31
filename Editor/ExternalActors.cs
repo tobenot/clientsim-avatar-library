@@ -11,14 +11,14 @@ using Object=UnityEngine.Object;
 
 namespace Luobei.ClientSimActors {
 [Serializable] public class ActorSelection {
- public int schemaVersion=1;public bool enabled;public string libraryRoot="",actorId="",idleControllerPath="";
+ public int schemaVersion=1;public bool enabled,basicLocomotion;public string libraryRoot="",actorId="",idleControllerPath="";
 }
 [Serializable] public class ActorPackage {
  public int schemaVersion=1;public string id,displayName,bundleFile="actor.bundle",prefabAsset="actor",animatorPath="",sourceUnityVersion,buildTarget="StandaloneWindows64",renderPipeline="BuiltIn";
  public Vector3 viewPosition;public string[] dependencies=new string[0];
 }
 [InitializeOnLoad] public static class ExternalActors {
- public const string Version="0.2.0-preview.5";
+ public const string Version="0.2.0-preview.6";
  public static string Project=>Path.GetFullPath(Application.dataPath+"/..").Replace('\\','/');
  public static string ConfigPath=>Project+"/UserSettings/LuobeiClientSimActor.json";
  public static string Mailbox=>Project+"/UserSettings/LuobeiClientSimActors";
@@ -31,6 +31,7 @@ namespace Luobei.ClientSimActors {
  sealed class Binding {
   public int id;public bool isLocal;public ClientSimPlayer player;public ClientSimPlayerAvatarManager manager;
   public GameObject instance;public Animator animator,robot;
+  public ActorLocomotion locomotion;
   public Renderer[] renderers;public bool[] rendererEnabled;
  }
  sealed class Failure {public ClientSimPlayer player;public string error;}
@@ -68,7 +69,7 @@ namespace Luobei.ClientSimActors {
    animator=a?a.name:null,animatorId=a?a.GetInstanceID():0,avatar=a&&a.avatar?a.avatar.name:null,playerId=local?.id??0,
    controller=a?AssetDatabase.GetAssetPath(a.runtimeAnimatorController):null,defaultRendererVisible=DefaultVisible(local),eyeError=EyeError(local),
    bundlePath=package!=null&&selection!=null?Path.Combine(PackageDir(selection),package.bundleFile):null,bones=BoneStatus(local),
-   boundPlayerCount=bindings.Count,players=bindings.Values.OrderBy(b=>b.id).Select(b=>new{playerId=b.id,isLocal=b.isLocal,playerName=b.player&&b.player.Player!=null?b.player.Player.displayName:null,loadedActor=package?.id,animatorId=b.animator?b.animator.GetInstanceID():0,instanceId=b.instance?b.instance.GetInstanceID():0,defaultRendererVisible=DefaultVisible(b),eyeError=EyeError(b),bones=BoneStatus(b)}).ToArray(),
+   boundPlayerCount=bindings.Count,players=bindings.Values.OrderBy(b=>b.id).Select(b=>new{playerId=b.id,isLocal=b.isLocal,playerName=b.player&&b.player.Player!=null?b.player.Player.displayName:null,loadedActor=package?.id,animatorId=b.animator?b.animator.GetInstanceID():0,instanceId=b.instance?b.instance.GetInstanceID():0,defaultRendererVisible=DefaultVisible(b),eyeError=EyeError(b),bones=BoneStatus(b),locomotion=b.locomotion?.Status()}).ToArray(),
    failedPlayers=failures.OrderBy(kv=>kv.Key).Select(kv=>new{playerId=kv.Key,error=kv.Value.error}).ToArray()};
  }
  static bool DefaultVisible(Binding b)=>b?.renderers!=null&&b.renderers.Any(r=>r&&r.enabled);
@@ -88,6 +89,8 @@ namespace Luobei.ClientSimActors {
   if(s==PlayModeStateChange.EnteredEditMode){phase="edit";WriteStatus();}
  }
  static void Tick(){
+  if(EditorApplication.isPlaying&&running&&!EditorApplication.isCompiling&&!EditorApplication.isUpdating)
+   foreach(var b in bindings.Values)b.locomotion?.Update();
   if(EditorApplication.timeSinceStartup<nextTick)return;nextTick=EditorApplication.timeSinceStartup+.2;
   if(EditorApplication.isCompiling||EditorApplication.isUpdating)return;
   if(EditorApplication.isPlaying&&running){
@@ -107,7 +110,7 @@ namespace Luobei.ClientSimActors {
   bool changed=false;
   foreach(var b in bindings.Values.ToArray())if(!liveIds.Contains(b.id)||!b.player||!b.instance){Restore(b);bindings.Remove(b.id);changed=true;}
   foreach(var id in failures.Keys.ToArray())if(!liveIds.Contains(id)){failures.Remove(id);changed=true;}
-  // Stable local-first binding order; no tracking or animation state is changed.
+  // Stable local-first binding order; optional animation is per-player, never tracking.
   foreach(var api in playerBuffer.Where(p=>p!=null).OrderByDescending(p=>p.isLocal)){
    var target=api.GetClientSimPlayer();if(!target)continue;
    if(bindings.TryGetValue(api.playerId,out var previous)){
@@ -149,10 +152,15 @@ namespace Luobei.ClientSimActors {
    var at=string.IsNullOrEmpty(package.animatorPath)?b.instance.transform:b.instance.transform.Find(package.animatorPath);b.animator=at.GetComponent<Animator>();
    b.instance.transform.SetParent(b.robot.transform.parent,false);
    b.instance.transform.localPosition=b.robot.transform.localPosition;b.instance.transform.localRotation=b.robot.transform.localRotation;b.instance.transform.localScale=b.robot.transform.localScale;
-   // Inherit the installed Robot settings, including a null controller. Never invent animation.
+   // Default path inherits SDK policy exactly; only explicit preview opt-in adds motion.
    var a=b.animator;a.runtimeAnimatorController=b.robot.runtimeAnimatorController;a.applyRootMotion=b.robot.applyRootMotion;
    a.cullingMode=b.robot.cullingMode;a.updateMode=b.robot.updateMode;a.speed=b.robot.speed;a.enabled=b.robot.enabled;
-   if(b.isLocal)BaseController=b.robot.runtimeAnimatorController;
+   if(selection.basicLocomotion&&!a.runtimeAnimatorController){
+    var controller=ActorLocomotion.DefaultController();a.runtimeAnimatorController=controller;
+    a.applyRootMotion=false;a.cullingMode=AnimatorCullingMode.AlwaysAnimate;a.enabled=true;
+    b.locomotion=new ActorLocomotion(target,a,controller);
+   }
+   if(b.isLocal)BaseController=a.runtimeAnimatorController;
    int modelLayer=b.robot.gameObject.layer;
    foreach(var t in b.instance.GetComponentsInChildren<Transform>(true)){t.gameObject.layer=modelLayer;t.gameObject.hideFlags=HideFlags.DontSave;}
    b.instance.SetActive(true);
@@ -168,6 +176,7 @@ namespace Luobei.ClientSimActors {
   if(PlayerModelReady!=null)foreach(Action<VRCPlayerApi,Animator> callback in PlayerModelReady.GetInvocationList())try{callback(b.player.Player,b.animator);}catch(Exception e){Debug.LogException(e);}
  }
  static void Restore(Binding b){
+  b.locomotion?.Dispose();b.locomotion=null;
   try{
    if(b.manager&&b.robot)SetAnimator(b.manager,b.robot);
   }finally{
@@ -200,6 +209,8 @@ namespace Luobei.ClientSimActors {
     case "validate":result=Newtonsoft.Json.Linq.JObject.Parse(JsonUtility.ToJson(ReadPackage(ReadConfig())));break;
     case "select":ActorSettings.Select(q.actorId,q.libraryRoot);result=Status();break;
     case "disable":ActorSettings.Disable();result=Status();break;
+    case "motion-on":ActorSettings.SetBasicLocomotion(true);result=ActorSettings.Snapshot();break;
+    case "motion-off":ActorSettings.SetBasicLocomotion(false);result=ActorSettings.Snapshot();break;
     default:throw new InvalidOperationException("Unknown actor action: "+q.action);
    }
    File.WriteAllText(dir+"/result.json",Newtonsoft.Json.JsonConvert.SerializeObject(new{ok=true,id=q.id,result},Newtonsoft.Json.Formatting.Indented));
@@ -233,11 +244,13 @@ public class ExternalActorsWindow:EditorWindow {
    EditorGUILayout.LabelField("Library",effective.libraryRoot,EditorStyles.wordWrappedLabel);
    if(project.mode=="actor")project.actorId=Character(effective.libraryRoot,project.actorId);
    if(ActorSettings.Legacy)EditorGUILayout.HelpBox("Old project settings are pinned. Use machine default to inherit future changes; legacy animation settings are retained but not applied.",MessageType.Warning);
+   project.basicLocomotion=EditorGUILayout.Toggle(new GUIContent("Basic locomotion preview","Optional idle/walk/run/crouch animation. Off preserves ClientSim animation. Applied next Play."),project.basicLocomotion);
+   if(project.basicLocomotion)EditorGUILayout.HelpBox("Plugin preview, not VRChat Avatar simulation. Uses bundled CC0 actions only when the Robot has no controller. Cameras and tracking stay unchanged.",MessageType.Info);
    if(GUILayout.Button("Save this project"))Act(()=>ActorSettings.SaveProject(project));
    if(GUILayout.Button("Use machine default"))Act(()=>ActorSettings.UseDefaults());
    advanced=EditorGUILayout.Foldout(advanced,"Optional library override");
    if(advanced){
-    EditorGUILayout.HelpBox("Appearance only: ClientSim animation and view behavior remain unchanged. Legacy idleControllerPath is retained but ignored. Leave library override empty to inherit.",MessageType.Info);
+    EditorGUILayout.HelpBox("Leave library override empty to inherit. Legacy idleControllerPath is retained but ignored. The separate preview switch never changes cameras or tracking.",MessageType.Info);
     project.libraryRoot=Folder("Library override",project.libraryRoot);
    }
    EditorGUILayout.Space();editMachine=EditorGUILayout.Foldout(editMachine,"Machine defaults — configure once");

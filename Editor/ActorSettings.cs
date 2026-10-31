@@ -13,6 +13,7 @@ namespace Luobei.ClientSimActors {
 }
 [Serializable] public class ActorProjectOverrides {
  public int schemaVersion=2;
+ public bool basicLocomotion; // Project-only preview, off for absent/legacy configuration.
  // No project file, or mode=inherit: use this user's machine defaults.
  public string mode="inherit",actorId="",libraryRoot="",idleControllerPath="";
 }
@@ -32,7 +33,7 @@ public static class ActorSettings {
   var text=File.ReadAllText(ExternalActors.ConfigPath);
   if((int?)JObject.Parse(text)["schemaVersion"]==1){
    var old=JsonUtility.FromJson<ActorSelection>(text);
-   return new ActorProjectOverrides{mode=old.enabled?"actor":"robot",actorId=old.actorId,libraryRoot=old.libraryRoot,idleControllerPath=old.idleControllerPath};
+   return new ActorProjectOverrides{mode=old.enabled?"actor":"robot",actorId=old.actorId,libraryRoot=old.libraryRoot,idleControllerPath=old.idleControllerPath,basicLocomotion=old.basicLocomotion};
   }
   var p=JsonUtility.FromJson<ActorProjectOverrides>(text);CheckProject(p);return p;
  }
@@ -43,7 +44,7 @@ public static class ActorSettings {
  }
  public static ActorSelection Resolve(ActorProjectOverrides p=null,ActorMachineDefaults m=null){
   p=p??ReadProject();m=m??ReadMachine();CheckProject(p);
-  return new ActorSelection{enabled=p.mode=="actor"||(p.mode=="inherit"&&m.enabled),libraryRoot=string.IsNullOrWhiteSpace(p.libraryRoot)?m.libraryRoot:p.libraryRoot,actorId=p.mode=="actor"?p.actorId:m.actorId,idleControllerPath=p.idleControllerPath??""};
+  return new ActorSelection{enabled=p.mode=="actor"||(p.mode=="inherit"&&m.enabled),libraryRoot=string.IsNullOrWhiteSpace(p.libraryRoot)?m.libraryRoot:p.libraryRoot,actorId=p.mode=="actor"?p.actorId:m.actorId,idleControllerPath=p.idleControllerPath??"",basicLocomotion=p.basicLocomotion};
  }
  public static void SaveProject(ActorProjectOverrides p){EditOnly();CheckProject(p);var s=Resolve(p);if(s.enabled)ExternalActors.ReadPackage(s);Write(ExternalActors.ConfigPath,p);}
  public static void SaveMachine(ActorMachineDefaults m){
@@ -51,16 +52,17 @@ public static class ActorSettings {
   if(m.enabled)ExternalActors.ReadPackage(new ActorSelection{enabled=true,libraryRoot=m.libraryRoot,actorId=m.actorId});
   Write(MachinePath,m);
  }
- // Explicit migration: preserve only project animation, clear character/path pins.
- public static void UseDefaults(){var p=ReadProject();SaveProject(new ActorProjectOverrides{idleControllerPath=p.idleControllerPath});}
+ // Explicit migration: preserve project preview choice, clear character/path pins.
+ public static void UseDefaults(){var p=ReadProject();SaveProject(new ActorProjectOverrides{idleControllerPath=p.idleControllerPath,basicLocomotion=p.basicLocomotion});}
  public static void Select(string actorId,string libraryRoot=null){var p=ReadProject();p.mode="actor";p.actorId=actorId;if(libraryRoot!=null)p.libraryRoot=libraryRoot;SaveProject(p);}
+ public static void SetBasicLocomotion(bool enabled){var p=ReadProject();p.basicLocomotion=enabled;SaveProject(p);}
  public static void Disable(){var p=ReadProject();p.mode="robot";SaveProject(p);}
  // Compatibility for callers using the prototype-1 resolved-selection API.
  public static void Configure(ActorSelection s){
   if(s==null||s.schemaVersion!=1)throw new InvalidDataException("Unsupported selection schema");
-  var m=ReadMachine();SaveProject(new ActorProjectOverrides{mode=s.enabled?"actor":"robot",actorId=s.actorId,libraryRoot=s.libraryRoot==m.libraryRoot?"":s.libraryRoot,idleControllerPath=s.idleControllerPath});
+  var m=ReadMachine();SaveProject(new ActorProjectOverrides{mode=s.enabled?"actor":"robot",actorId=s.actorId,libraryRoot=s.libraryRoot==m.libraryRoot?"":s.libraryRoot,idleControllerPath=s.idleControllerPath,basicLocomotion=s.basicLocomotion});
  }
- public static object Snapshot(){var p=ReadProject();var m=ReadMachine();return new{machinePath=MachinePath,projectPath=ExternalActors.ConfigPath,projectFileExists=File.Exists(ExternalActors.ConfigPath),legacyProject=Legacy,machine=m,overrides=p,effective=Resolve(p,m),sources=new{enabled=p.mode=="inherit"?"machine":"project",actorId=p.mode=="actor"?"project":"machine",libraryRoot=string.IsNullOrWhiteSpace(p.libraryRoot)?"machine":"project",idleControllerPath="project"}};}
+ public static object Snapshot(){var p=ReadProject();var m=ReadMachine();return new{machinePath=MachinePath,projectPath=ExternalActors.ConfigPath,projectFileExists=File.Exists(ExternalActors.ConfigPath),legacyProject=Legacy,machine=m,overrides=p,effective=Resolve(p,m),sources=new{enabled=p.mode=="inherit"?"machine":"project",actorId=p.mode=="actor"?"project":"machine",libraryRoot=string.IsNullOrWhiteSpace(p.libraryRoot)?"machine":"project",idleControllerPath="project",basicLocomotion="project"}};}
 }
 }
 #endif

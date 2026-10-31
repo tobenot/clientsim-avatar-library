@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0-preview.6 (unpublished optional-preview candidate)
+
+- Add a project-only Basic locomotion preview switch, default off and applied next Play, with motion-on / motion-off CLI actions. Character/default selection preserves the choice.
+- Off keeps appearance-only SDK policy. On uses recorded Quaternius CC0 Humanoid clips/controller only when the Robot has no Controller, with independent velocity/stance parameter drivers. Existing SDK/project Controllers are not overwritten.
+- Keep Robot Animator, original meshes/layers, tracking, eye height and cameras unchanged. Do not restore earlier head/body filtering.
+- This is an optional plugin approximation, not official ClientSim animation or full AV3 simulation.
+- Exercise off/on/off Play sessions in the existing consumer, with real ClientSim Input System movement, walk/run/crouch/stand bone changes, remote isolation and Controller takeover/resume. Restore original configuration and finish clean Edit.
+
 ## 0.2.0-preview.5 (unpublished appearance-only candidate)
 
 - Remove custom locomotion, bundled clips/controller and first-person mesh filtering.
