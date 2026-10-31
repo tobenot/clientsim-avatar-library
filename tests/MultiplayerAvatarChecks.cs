@@ -26,10 +26,9 @@ using Object=UnityEngine.Object;
  static void Log(string text,string stack,LogType type){if(Out!=""&&(type==LogType.Error||type==LogType.Exception||type==LogType.Assert))errors.Add(text+"\n"+stack);}
  public static void Run(){
   var args=Environment.GetCommandLineArgs();int i=Array.IndexOf(args,"-avatarCheckOutput");if(i<0||i+1>=args.Length)throw new Exception("Missing -avatarCheckOutput");
-  int sceneArg=Array.IndexOf(args,"-avatarCheckScene"),controllerArg=Array.IndexOf(args,"-avatarCheckController");
-  if(sceneArg<0||sceneArg+1>=args.Length||controllerArg<0||controllerArg+1>=args.Length)throw new Exception("Supply -avatarCheckScene and -avatarCheckController for this consumer");
+  int sceneArg=Array.IndexOf(args,"-avatarCheckScene");
+  if(sceneArg<0||sceneArg+1>=args.Length)throw new Exception("Supply -avatarCheckScene for this consumer");
   string output=args[i+1];Directory.CreateDirectory(output);SessionState.SetString(Key+"out",output);SessionState.SetInt(Key+"cycle",0);SessionState.SetBool(Key+"failed",false);
-  SessionState.SetString(Key+"controller",args[controllerArg+1]);
   SessionState.SetString(Key+"scene",SceneManager.GetActiveScene().path);
   if(EditorApplication.isPlayingOrWillChangePlaymode||SceneManager.GetActiveScene().isDirty)throw new Exception("Expected clean Edit mode");
   EditorSceneManager.OpenScene(args[sceneArg+1]);
@@ -57,6 +56,26 @@ using Object=UnityEngine.Object;
  static ClientSimPlayer Spawn(string name,Vector3 position){
   ClientSimMain.SpawnRemotePlayer(name);var api=VRCPlayerApi.AllPlayers.Single(p=>p.displayName==name);var p=api.GetClientSimPlayer();robots[api.playerId]=ExternalActors.Resolve(p);p.transform.position=position;p.transform.rotation=Quaternion.identity;return p;
  }
+ static void CheckAppearanceOnly(){
+  var details=new List<object>();
+  foreach(var api in VRCPlayerApi.AllPlayers){
+   var a=ExternalActors.GetAnimator(api.playerId);var robot=robots[api.playerId];
+   Require(robot.enabled,"Loader disabled original Robot Animator");
+   Require(a.runtimeAnimatorController==robot.runtimeAnimatorController,"Loader invented/replaced SDK controller");
+   Require(a.enabled==robot.enabled&&a.applyRootMotion==robot.applyRootMotion&&a.cullingMode==robot.cullingMode&&a.updateMode==robot.updateMode&&a.speed==robot.speed,"Animator policy differs from SDK");
+   Require(a.gameObject.layer==robot.gameObject.layer,"Loader changed SDK model layer");
+   var manager=api.GetClientSimPlayer().GetAvatarDataProvider() as Component;
+   var instance=a.transform;while(instance.parent!=robot.transform.parent&&instance.parent!=null)instance=instance.parent;
+   Require(instance.parent==robot.transform.parent,"Model not under original appearance parent");
+   Require(Vector3.Distance(instance.localPosition,robot.transform.localPosition)<.001f&&Quaternion.Angle(instance.localRotation,robot.transform.localRotation)<.001f&&Vector3.Distance(instance.localScale,robot.transform.localScale)<.001f,"Loader changed SDK model transform policy");
+   var bundle=AssetBundle.GetAllLoadedAssetBundles().Single(b=>b.Contains("actor"));var prefab=bundle.LoadAsset<GameObject>("actor");
+   var original=prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true);var skins=instance.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+   Require(original.Length==skins.Length,"Appearance renderer missing");
+   for(int i=0;i<skins.Length;i++)Require(skins[i].sharedMesh==original[i].sharedMesh&&skins[i].enabled==original[i].enabled,"Head/body mesh or renderer modified");
+   details.Add(new{playerId=api.playerId,controller=a.runtimeAnimatorController?AssetDatabase.GetAssetPath(a.runtimeAnimatorController):null,robotEnabled=robot.enabled,layer=a.gameObject.layer,layerName=LayerMask.LayerToName(a.gameObject.layer),unmodifiedSkins=skins.Length,headPresent=(bool)a.GetBoneTransform(HumanBodyBones.Head)});
+  }
+  observations.Add(new{label="appearance-only-sdk-policy",players=details});
+ }
  static void Advance(){step++;stepAt=EditorApplication.timeSinceStartup;}
  static void Tick(){
   if(Out==""||!EditorApplication.isPlaying||EditorApplication.isCompiling||EditorApplication.timeSinceStartup<next)return;next=EditorApplication.timeSinceStartup+.1;
@@ -79,17 +98,14 @@ using Object=UnityEngine.Object;
     remoteAnimator=ExternalActors.GetAnimator(remoteA.Player.playerId);
     var localBone=localAnimator.GetBoneTransform(HumanBodyBones.Head).position;var remoteBone=remoteA.Player.GetBonePosition(HumanBodyBones.Head);remoteA.transform.position+=Vector3.right*.25f;
     Require(Vector3.Distance(remoteA.Player.GetBonePosition(HumanBodyBones.Head)-remoteBone,Vector3.right*.25f)<.001f,"Remote bone did not follow its own player");Require(Vector3.Distance(localAnimator.GetBoneTransform(HumanBodyBones.Head).position,localBone)<.001f,"Moving remote moved local skeleton");
-    var c=AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(SessionState.GetString(Key+"controller",""));Require(c,"Missing consumer controller");
-    var before=remoteAnimator.GetBoneTransform(HumanBodyBones.LeftUpperArm).localRotation;var other=ExternalActors.GetAnimator(remoteB.Player.playerId);var otherBefore=other.GetBoneTransform(HumanBodyBones.LeftUpperArm).localRotation;
-    remoteAnimator.runtimeAnimatorController=c;remoteAnimator.Rebind();remoteAnimator.Update(13f);remoteAnimator.speed=0;
-    Require(Quaternion.Angle(before,remoteAnimator.GetBoneTransform(HumanBodyBones.LeftUpperArm).localRotation)>.1f,"Remote Humanoid animation did not move");Require(Quaternion.Angle(otherBefore,other.GetBoneTransform(HumanBodyBones.LeftUpperArm).localRotation)<.01f,"Remote animation crossed players");
+    CheckAppearanceOnly();
     Capture();removedId=remoteA.Player.playerId;ClientSimMain.RemovePlayer(remoteA.Player);Advance();return;
    }
    if(step==2){Snapshot("one-remote-left",2);Require(!ExternalActors.GetAnimator(removedId)&&!remoteAnimator,"Removed player retained instance");Require(ExternalActors.ActiveAnimator==localAnimator,"Removal changed local");remoteA=Spawn("Avatar check C",local.transform.position+new Vector3(-1.3f,0,0));Advance();return;}
    if(step==3){
     Snapshot("replacement-joined",3);Require(remoteA.Player.playerId!=removedId,"Unexpected reused ID");Require(localReady==1&&allReady==4,"Duplicate/missing ready event");
     Require(AssetBundle.GetAllLoadedAssetBundles().Count(b=>b.Contains("actor"))==1,"Bundle loaded per player");
-    ExternalActors.Cleanup();foreach(var api in VRCPlayerApi.AllPlayers){var p=api.GetClientSimPlayer();Require(ExternalActors.Resolve(p)==robots[api.playerId],"Robot provider not restored");Require(robots[api.playerId].enabled,"Robot animator disabled after cleanup");Require(robots[api.playerId].GetComponentsInChildren<Renderer>(true).Any(r=>r.enabled),"Robot not visible after cleanup");}
+    CheckAppearanceOnly();ExternalActors.Cleanup();Require(Vector3.Distance(head.localPosition,headBefore)<.001f,"Cleanup moved tracking head");Require(Mathf.Abs(Resources.FindObjectsOfTypeAll<ClientSimMain>().Single(m=>m.gameObject.scene.IsValid()).HeightManager.GetAvatarEyeHeightAsMeters()-heightBefore)<.001f,"Cleanup changed eye height");foreach(var api in VRCPlayerApi.AllPlayers){var p=api.GetClientSimPlayer();Require(ExternalActors.Resolve(p)==robots[api.playerId],"Robot provider not restored");Require(robots[api.playerId].enabled,"Robot animator disabled after cleanup");Require(robots[api.playerId].GetComponentsInChildren<Renderer>(true).Any(r=>r.enabled),"Robot not visible after cleanup");}
     Require(!Resources.FindObjectsOfTypeAll<Animator>().Any(a=>a.gameObject.scene.IsValid()&&a.name.StartsWith("ExternalActor_")),"Orphan actor root");Advance();return;
    }
    if(step==4){var s=JObject.FromObject(ExternalActors.Status());Require((int)s["boundPlayerCount"]==0&&!ExternalActors.ActiveAnimator,"Cleanup immediately rebound");Require(!AssetBundle.GetAllLoadedAssetBundles().Any(b=>b.Contains("actor")),"Bundle still loaded after cleanup");observations.Add(new{label="cleanup-restored",status=s});FinishCycle();}

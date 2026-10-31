@@ -41,28 +41,17 @@ class PackageChecks(unittest.TestCase):
             self.assertEqual(published['zipSHA256'], first['sha256'])
             self.assertEqual((ROOT / 'vpm/index.json').read_bytes(), published_before)
 
-    def test_locomotion_assets_are_self_contained(self):
-        import re
-        folder = ROOT / 'Editor/Locomotion'
-        takes = {'Idle_Loop', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop',
-                 'Crouch_Idle_Loop', 'Crouch_Fwd_Loop', 'Jump_Loop'}
-        self.assertEqual({p.stem for p in folder.glob('*.anim')}, takes)
-        guids = set()
-        for p in folder.glob('*.meta'):
-            match = re.search(r'^guid: (\w+)', p.read_text(), re.M)
-            self.assertIsNotNone(match)
-            if match:
-                guids.add(match.group(1))
-        for asset in list(folder.glob('*.anim')) + list(folder.glob('*.controller')):
-            for guid in re.findall(r'guid: (\w+)', asset.read_text()):
-                self.assertTrue(guid in guids or guid.startswith('0000000000000000'), asset.name)
+    def test_appearance_only_scope(self):
+        source = (ROOT / 'Editor/ExternalActors.cs').read_text()
+        for forbidden in ('ActorLocomotion', 'ActorFirstPerson', 'SetAvatarEyeHeightByMeters',
+                          'LayerMask.NameToLayer("PlayerLocal")', 'b.robot.enabled=false',
+                          'trackingHead.position=', 'a.Rebind()', 'a.Update('):
+            self.assertNotIn(forbidden, source)
+        self.assertIn('a.runtimeAnimatorController=b.robot.runtimeAnimatorController', source)
+        self.assertIn('int modelLayer=b.robot.gameObject.layer', source)
         members = set(module.package_members())
-        self.assertIn('Editor/Locomotion/QUATERNIUS-LICENSE.txt', members)
-        self.assertIn('Editor/Locomotion/NOTICE.md', members)
-        self.assertIn('CC0', (folder / 'QUATERNIUS-LICENSE.txt').read_text())
-        for take in takes:
-            self.assertIn('Editor/Locomotion/' + take + '.anim', members)
-        self.assertFalse(any(p.endswith(('.fbx', '.bundle')) for p in members))
+        self.assertFalse(any(p.endswith(('.anim', '.controller', '.fbx', '.bundle')) for p in members))
+        self.assertFalse(any('ActorFirstPerson' in p or 'ActorLocomotion' in p for p in members))
 
     def test_meta_guids_unique(self):
         guids = []

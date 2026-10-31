@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0-preview.5 (unpublished appearance-only candidate)
+
+- Remove custom locomotion, bundled clips/controller and first-person mesh filtering.
+- Inherit the installed Robot controller (including null), Animator settings, appearance transform and layer. Keep the original Animator enabled.
+- Do not change tracking, eye height, cameras or meshes. Retain legacy idleControllerPath data without applying it.
+- Keep shared external loading, per-player model/bone bindings, ready APIs and Robot restoration.
+- Move volatile progress/investigation out of AGENTS.md, leaving stable operating instructions and source navigation.
+- Exercise the existing Packages consumer with local/remotes, provider restoration and Play reentry. Record unchanged SDK null controllers, complete appearance meshes and the uncompensated sample view-height difference.
+
 ## 0.2.0-preview.4 (unpublished candidate)
 
 - Correct the rejected limbs-only first-person policy: retain chest, abdomen, pelvis and clothing with natural body occlusion.

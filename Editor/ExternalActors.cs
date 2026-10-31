@@ -18,7 +18,7 @@ namespace Luobei.ClientSimActors {
  public Vector3 viewPosition;public string[] dependencies=new string[0];
 }
 [InitializeOnLoad] public static class ExternalActors {
- public const string Version="0.2.0-preview.4";
+ public const string Version="0.2.0-preview.5";
  public static string Project=>Path.GetFullPath(Application.dataPath+"/..").Replace('\\','/');
  public static string ConfigPath=>Project+"/UserSettings/LuobeiClientSimActor.json";
  public static string Mailbox=>Project+"/UserSettings/LuobeiClientSimActors";
@@ -30,10 +30,8 @@ namespace Luobei.ClientSimActors {
  public static event Action<VRCPlayerApi,Animator> PlayerModelReady;
  sealed class Binding {
   public int id;public bool isLocal;public ClientSimPlayer player;public ClientSimPlayerAvatarManager manager;
-  public GameObject instance;public Animator animator,robot;public bool robotEnabled;
+  public GameObject instance;public Animator animator,robot;
   public Renderer[] renderers;public bool[] rendererEnabled;
-  public Transform trackingHead;public Vector3 savedHeadLocalPosition;public float oldHeight;public bool heightChanged;
-  public ActorLocomotion locomotion;public ActorFirstPerson firstPerson;
  }
  sealed class Failure {public ClientSimPlayer player;public string error;}
  static readonly Dictionary<int,Binding> bindings=new Dictionary<int,Binding>();
@@ -70,11 +68,11 @@ namespace Luobei.ClientSimActors {
    animator=a?a.name:null,animatorId=a?a.GetInstanceID():0,avatar=a&&a.avatar?a.avatar.name:null,playerId=local?.id??0,
    controller=a?AssetDatabase.GetAssetPath(a.runtimeAnimatorController):null,defaultRendererVisible=DefaultVisible(local),eyeError=EyeError(local),
    bundlePath=package!=null&&selection!=null?Path.Combine(PackageDir(selection),package.bundleFile):null,bones=BoneStatus(local),
-   boundPlayerCount=bindings.Count,players=bindings.Values.OrderBy(b=>b.id).Select(b=>new{playerId=b.id,isLocal=b.isLocal,playerName=b.player&&b.player.Player!=null?b.player.Player.displayName:null,loadedActor=package?.id,animatorId=b.animator?b.animator.GetInstanceID():0,instanceId=b.instance?b.instance.GetInstanceID():0,locomotion=b.locomotion?.Status(),defaultRendererVisible=DefaultVisible(b),eyeError=EyeError(b),bones=BoneStatus(b)}).ToArray(),
+   boundPlayerCount=bindings.Count,players=bindings.Values.OrderBy(b=>b.id).Select(b=>new{playerId=b.id,isLocal=b.isLocal,playerName=b.player&&b.player.Player!=null?b.player.Player.displayName:null,loadedActor=package?.id,animatorId=b.animator?b.animator.GetInstanceID():0,instanceId=b.instance?b.instance.GetInstanceID():0,defaultRendererVisible=DefaultVisible(b),eyeError=EyeError(b),bones=BoneStatus(b)}).ToArray(),
    failedPlayers=failures.OrderBy(kv=>kv.Key).Select(kv=>new{playerId=kv.Key,error=kv.Value.error}).ToArray()};
  }
  static bool DefaultVisible(Binding b)=>b?.renderers!=null&&b.renderers.Any(r=>r&&r.enabled);
- static float EyeError(Binding b)=>b!=null&&b.isLocal&&b.trackingHead&&b.instance&&package!=null?Vector3.Distance(b.trackingHead.position,b.instance.transform.TransformPoint(package.viewPosition)):-1f;
+ static float EyeError(Binding b)=>b!=null&&b.isLocal&&b.player&&b.instance&&package!=null&&b.player.GetTrackingProvider()?.GetTrackingTransform(VRCPlayerApi.TrackingDataType.Head) is Transform head?Vector3.Distance(head.position,b.instance.transform.TransformPoint(package.viewPosition)):-1f;
  static object BoneStatus(Binding b){
   if(b==null||!b.animator||!b.player)return null;
   return diagnosticBones.Select(bone=>{var t=b.animator.GetBoneTransform(bone);return new{bone=bone.ToString(),present=(bool)t,providerMatches=t&&b.player.GetAvatarDataProvider().GetBoneTransform(bone)==t,apiError=t?Vector3.Distance(b.player.Player.GetBonePosition(bone),t.position):-1f};}).ToArray();
@@ -90,7 +88,6 @@ namespace Luobei.ClientSimActors {
   if(s==PlayModeStateChange.EnteredEditMode){phase="edit";WriteStatus();}
  }
  static void Tick(){
-  if(EditorApplication.isPlaying&&!EditorApplication.isCompiling)foreach(var b in bindings.Values)b.locomotion?.Update();
   if(EditorApplication.timeSinceStartup<nextTick)return;nextTick=EditorApplication.timeSinceStartup+.2;
   if(EditorApplication.isCompiling||EditorApplication.isUpdating)return;
   if(EditorApplication.isPlaying&&running){
@@ -110,7 +107,7 @@ namespace Luobei.ClientSimActors {
   bool changed=false;
   foreach(var b in bindings.Values.ToArray())if(!liveIds.Contains(b.id)||!b.player||!b.instance){Restore(b);bindings.Remove(b.id);changed=true;}
   foreach(var id in failures.Keys.ToArray())if(!liveIds.Contains(id)){failures.Remove(id);changed=true;}
-  // Bind local first so its initial eye-height adjustment precedes remote model placement.
+  // Stable local-first binding order; no tracking or animation state is changed.
   foreach(var api in playerBuffer.Where(p=>p!=null).OrderByDescending(p=>p.isLocal)){
    var target=api.GetClientSimPlayer();if(!target)continue;
    if(bindings.TryGetValue(api.playerId,out var previous)){
@@ -126,7 +123,6 @@ namespace Luobei.ClientSimActors {
   error=failures.Count>0?string.Join("\n",failures.Select(kv=>"Player "+kv.Key+": "+kv.Value.error)):"";
   if(changed){WriteStatus();File.Copy(Mailbox+"/status.json",Mailbox+(failures.Count>0?"/last-failed.json":"/last-loaded.json"),true);}
  }
- static ClientSimMain FindMain()=>Resources.FindObjectsOfTypeAll<ClientSimMain>().FirstOrDefault(m=>m.gameObject.scene.IsValid());
  static void SetAnimator(ClientSimPlayerAvatarManager target,Animator value){
   // Official installed ClientSim source serializes this field but has no public setter.
   var serialized=new SerializedObject(target);var prop=serialized.FindProperty("avatarAnimator");
@@ -140,9 +136,7 @@ namespace Luobei.ClientSimActors {
   var at=string.IsNullOrEmpty(package.animatorPath)?prefab.transform:prefab.transform.Find(package.animatorPath);var a=at?at.GetComponent<Animator>():null;
   if(!a||!a.avatar||!a.avatar.isHuman||!a.avatar.isValid)throw new InvalidDataException("Loaded prefab has no valid Humanoid at animatorPath");
   if(prefab.GetComponentsInChildren<MonoBehaviour>(true).Length>0)throw new InvalidDataException("Appearance package must not require MonoBehaviour scripts");
-  BaseController=string.IsNullOrEmpty(selection.idleControllerPath)?null:AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(selection.idleControllerPath);
-  if(!string.IsNullOrEmpty(selection.idleControllerPath)&&!BaseController)throw new InvalidDataException("Project idle controller not found: "+selection.idleControllerPath);
-  if(!BaseController)BaseController=ActorLocomotion.DefaultController();
+  // Legacy idleControllerPath is retained in settings but is not applied by this appearance-only loader.
   prepared=true;
  }
  static Binding Bind(ClientSimPlayer target){
@@ -150,29 +144,21 @@ namespace Luobei.ClientSimActors {
   try{
    b.manager=target.GetAvatarDataProvider() as ClientSimPlayerAvatarManager;if(!b.manager)throw new NotSupportedException("Installed player uses another Avatar provider");
    b.robot=Resolve(target);if(!b.robot)throw new InvalidDataException("Default Humanoid Animator missing");
-   b.robotEnabled=b.robot.enabled;b.renderers=b.robot.GetComponentsInChildren<Renderer>(true);b.rendererEnabled=b.renderers.Select(r=>r.enabled).ToArray();
+   b.renderers=b.robot.GetComponentsInChildren<Renderer>(true);b.rendererEnabled=b.renderers.Select(r=>r.enabled).ToArray();
    b.instance=Object.Instantiate(prefab);b.instance.SetActive(false);b.instance.name="ExternalActor_"+package.id+"_Player"+b.id;b.instance.hideFlags=HideFlags.DontSave;
    var at=string.IsNullOrEmpty(package.animatorPath)?b.instance.transform:b.instance.transform.Find(package.animatorPath);b.animator=at.GetComponent<Animator>();
-   b.instance.transform.SetParent(b.manager.transform,false);b.instance.transform.localPosition=Vector3.zero;b.instance.transform.localRotation=Quaternion.identity;
-   b.instance.transform.localScale=Vector3.one/b.manager.transform.lossyScale.y;
-   var a=b.animator;a.runtimeAnimatorController=BaseController;a.applyRootMotion=false;a.cullingMode=AnimatorCullingMode.AlwaysAnimate;a.enabled=true;
-   int modelLayer=b.isLocal?LayerMask.NameToLayer("PlayerLocal"):b.robot.gameObject.layer;
-   if(modelLayer<0)throw new InvalidOperationException("ClientSim PlayerLocal layer missing");
+   b.instance.transform.SetParent(b.robot.transform.parent,false);
+   b.instance.transform.localPosition=b.robot.transform.localPosition;b.instance.transform.localRotation=b.robot.transform.localRotation;b.instance.transform.localScale=b.robot.transform.localScale;
+   // Inherit the installed Robot settings, including a null controller. Never invent animation.
+   var a=b.animator;a.runtimeAnimatorController=b.robot.runtimeAnimatorController;a.applyRootMotion=b.robot.applyRootMotion;
+   a.cullingMode=b.robot.cullingMode;a.updateMode=b.robot.updateMode;a.speed=b.robot.speed;a.enabled=b.robot.enabled;
+   if(b.isLocal)BaseController=b.robot.runtimeAnimatorController;
+   int modelLayer=b.robot.gameObject.layer;
    foreach(var t in b.instance.GetComponentsInChildren<Transform>(true)){t.gameObject.layer=modelLayer;t.gameObject.hideFlags=HideFlags.DontSave;}
-   foreach(var skin in b.instance.GetComponentsInChildren<SkinnedMeshRenderer>(true))skin.updateWhenOffscreen=true;
-   b.instance.SetActive(true);a.Rebind();if(BaseController)a.Update(0);
+   b.instance.SetActive(true);
    SetAnimator(b.manager,a);
    if(b.manager.GetBoneTransform(HumanBodyBones.Hips)!=a.GetBoneTransform(HumanBodyBones.Hips))throw new InvalidOperationException("Avatar provider did not accept new Animator");
-   foreach(var r in b.renderers)r.enabled=false;b.robot.enabled=false;
-   // Remote prefab has no local tracking/input systems. Never access those here.
-   if(b.isLocal){
-    b.trackingHead=target.GetTrackingProvider()?.GetTrackingTransform(VRCPlayerApi.TrackingDataType.Head);if(b.trackingHead)b.savedHeadLocalPosition=b.trackingHead.localPosition;
-    var main=FindMain();if(main){b.oldHeight=main.HeightManager.GetAvatarEyeHeightAsMeters();b.heightChanged=true;main.HeightManager.SetAvatarEyeHeightByMeters(package.viewPosition.y);}
-    b.instance.transform.localScale=Vector3.one/b.manager.transform.lossyScale.y;
-    if(b.trackingHead)b.trackingHead.position=b.instance.transform.TransformPoint(package.viewPosition);
-   }
-   if(b.isLocal)b.firstPerson=new ActorFirstPerson(target,a);
-   b.locomotion=new ActorLocomotion(target,a,BaseController);
+   foreach(var r in b.renderers)r.enabled=false;
    return b;
   }catch{Restore(b);throw;}
  }
@@ -183,14 +169,10 @@ namespace Luobei.ClientSimActors {
  }
  static void Restore(Binding b){
   try{
-   b.firstPerson?.Dispose();b.locomotion?.Dispose();
    if(b.manager&&b.robot)SetAnimator(b.manager,b.robot);
   }finally{
-   if(b.robot)b.robot.enabled=b.robotEnabled;
    if(b.renderers!=null)for(int i=0;i<b.renderers.Length;i++)if(b.renderers[i])b.renderers[i].enabled=b.rendererEnabled[i];
-   if(b.trackingHead)b.trackingHead.localPosition=b.savedHeadLocalPosition;
-   var main=b.heightChanged?FindMain():null;if(main&&main.HeightManager!=null)main.HeightManager.SetAvatarEyeHeightByMeters(b.oldHeight);
-   b.heightChanged=false;if(b.instance)Object.DestroyImmediate(b.instance);
+   if(b.instance)Object.DestroyImmediate(b.instance);
   }
  }
  public static void Cleanup(){
@@ -250,15 +232,12 @@ public class ExternalActorsWindow:EditorWindow {
    EditorGUILayout.LabelField("Effective character",effective.enabled?effective.actorId:"Default Robot");
    EditorGUILayout.LabelField("Library",effective.libraryRoot,EditorStyles.wordWrappedLabel);
    if(project.mode=="actor")project.actorId=Character(effective.libraryRoot,project.actorId);
-   if(ActorSettings.Legacy)EditorGUILayout.HelpBox("Old project settings are pinned. Use machine default to inherit future changes; project animations are preserved.",MessageType.Warning);
+   if(ActorSettings.Legacy)EditorGUILayout.HelpBox("Old project settings are pinned. Use machine default to inherit future changes; legacy animation settings are retained but not applied.",MessageType.Warning);
    if(GUILayout.Button("Save this project"))Act(()=>ActorSettings.SaveProject(project));
-   if(GUILayout.Button("Use machine default (keep project animations)"))Act(()=>ActorSettings.UseDefaults());
-   advanced=EditorGUILayout.Foldout(advanced,"Project animation / optional library override");
+   if(GUILayout.Button("Use machine default"))Act(()=>ActorSettings.UseDefaults());
+   advanced=EditorGUILayout.Foldout(advanced,"Optional library override");
    if(advanced){
-    var controller=AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(project.idleControllerPath??"");
-    var selected=(RuntimeAnimatorController)EditorGUILayout.ObjectField("Idle controller",controller,typeof(RuntimeAnimatorController),false);
-    if(selected!=controller)project.idleControllerPath=selected?AssetDatabase.GetAssetPath(selected):"";
-    EditorGUILayout.HelpBox("Animations belong to this project. No controller means no additional idle animation. Leave library override empty to inherit.",MessageType.Info);
+    EditorGUILayout.HelpBox("Appearance only: ClientSim animation and view behavior remain unchanged. Legacy idleControllerPath is retained but ignored. Leave library override empty to inherit.",MessageType.Info);
     project.libraryRoot=Folder("Library override",project.libraryRoot);
    }
    EditorGUILayout.Space();editMachine=EditorGUILayout.Foldout(editMachine,"Machine defaults — configure once");

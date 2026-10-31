@@ -1,100 +1,51 @@
-# ClientSim Actors — agent entry
+# ClientSim Avatar Library — agent entry
 
-Purpose: reuse one external Humanoid appearance package across installed Unity World projects. Configure the library and default actor **once per machine/OS user**. A new consumer needs the plugin, not another copy of the character or another library-path configuration.
+Editor-only loader for external Humanoid appearance packages shared across Unity World projects.
 
-## Install / project bootstrap
+## Documentation
 
-Supported, actually tested target: Unity 2022.3.22f1, VRChat Worlds/ClientSim 3.10.2, Windows64, Built-in pipeline. Install a compatible Worlds SDK first. Do not change SDK versions automatically.
+- [README.md](README.md): installation, configuration, compatibility and usage.
+- [CHANGELOG.md](CHANGELOG.md): version history.
+- [RELEASING.md](RELEASING.md): packaging and publication.
+- Project progress, decisions, blockers and next actions belong in the task's existing Roadmap and reports, not this file.
 
-Install the VPM package `io.github.tobenot.clientsim-avatar-library` through the VCC listing in README. Public C# APIs are in the Editor-only assembly `Luobei.ClientSimAvatarLibrary.Editor`; `Tools~/actors.py` is the local Python client. Do not copy duplicate scripts into Assets. The C# exporter requires a compatible Worlds/ClientSim source project; Avatar-only projects are not supported by this package.
+## Operating instructions
 
-`Tools~/actors.py` is the portable local Python 3 client. Keep it in any accessible tools directory. No packages, credentials, SSH helpers, host names or private paths needed. It does not start Unity or enter Play.
+Keep one installed copy of `io.github.tobenot.clientsim-avatar-library`, without duplicate scripts in Assets. Check the consumer's SDK and Unity compatibility before changing dependencies. Do not change SDK versions automatically.
 
-## Configure once
+Configure the external library once per machine/OS user. Machine settings use .NET LocalApplicationData: `%LOCALAPPDATA%/Luobei/ClientSimActors/settings.json` on Windows. Optional project overrides use `UserSettings/LuobeiClientSimActor.json`. Do not commit absolute machine paths or copy character payloads into consumers.
 
-Run on the computer/user running Unity, with one installed project already open:
+Use `Tools~/actors.py` with local Python 3 on the machine/user running Unity. It uses the standard library and does not launch Unity or enter Play. UI: **Tools → Luobei → ClientSim Actors**.
 
 ```sh
 python /path/to/actors.py machine-set --project /path/to/World --library /absolute/external/CharacterLibrary --actor my-character
-```
-
-Substitute only your actual paths and package id. Config is `%LOCALAPPDATA%/Luobei/ClientSimActors/settings.json` on Windows, using .NET's LocalApplicationData in the actual Unity user context. It is outside Git and outside the character payload. It is not a separate service or registry of projects.
-
-**Every newly installed consumer with no overrides inherits that default automatically.** Do not generate a project JSON with a repeated libraryRoot/actorId for every project. When a library moves or the usual actor changes, update `machine-set` once; inheriting projects use it next Play. Existing running Play sessions keep their current actor until next Play.
-
-## Ordinary project usage
-
-```sh
-# From the Unity project directory, --project is unnecessary:
-python /path/to/actors.py status
-python /path/to/actors.py list
+# From the consumer project directory:
 python /path/to/actors.py settings
-# Optional project exceptions:
+python /path/to/actors.py list
+python /path/to/actors.py status
 python /path/to/actors.py select --actor another-character
 python /path/to/actors.py disable
 python /path/to/actors.py use-defaults
 ```
 
-`select` changes only this project's actor. It still inherits the library unless deliberately overridden with `--library`. `disable` selects the default Robot **only in this project**. `use-defaults` removes actor/library/mode pins but preserves this project's idle animation. Neither operation modifies the shared defaults.
+Replace appearance only. Leave animation, player creation, input, movement, interactions and camera behavior under ClientSim ownership. Project-specific gameplay adapters stay separate from the generic loader. Keep model instances and Animators independent per player and keep the shared bundle outside the consumer.
 
-Existing prototype-1 configs remain pinned for compatibility; explicitly run `use-defaults` once to migrate. The plugin never silently resets an established project selection.
+## Source map
 
-## What a project may need locally
+- `Editor/ActorSettings.cs`: machine defaults and project configuration.
+- `Editor/ExternalActors.cs`: loading, per-player binding, API and mailbox.
+- `Editor/ExternalActorExport.cs`: appearance export.
+- `Tools~/actors.py`: portable client.
+- `tests/`: development checks, not consumer runtime dependencies.
 
-No JSON at all is required for inherited character selection. If a project supplies its own idle controller, keep only an optional local override, for example:
+Assembly: `Luobei.ClientSimAvatarLibrary.Editor`. Local-player API: `ExternalActors.ActiveAnimator`, `ModelReady(Animator)`. Per-player API: `GetAnimator(playerId)`, `PlayerModelReady(VRCPlayerApi, Animator)`. The SDK's serialized `avatarAnimator` binding is version-sensitive, not a guaranteed public avatar-switch API.
 
-```json
-{
-  "schemaVersion": 2,
-  "mode": "inherit",
-  "idleControllerPath": "Assets/MyWorld/Animation/Idle.controller"
-}
-```
+## State and request recovery
 
-File: `UserSettings/LuobeiClientSimActor.json`. Optional `mode` values: `inherit`, `actor`, `robot`. With `actor`, supply `actorId`. An optional nonempty `libraryRoot` is a deliberate project library override. Empty or omitted strings inherit. Do not put absolute machine paths into committed project files.
+Configuration selections do not prove loading. During authorized Play inspect `phase`, `loadedActor`, `players[]`, `failedPlayers[]` and bone-provider matches. `validate` and `list.ready` check metadata and file compatibility, not live behavior.
 
-The appearance comes from the bundle. Empty `idleControllerPath` selects bundled default locomotion, driven by actual ClientSim movement and local stance. An explicit project Controller owns its animation and receives no automatic locomotion parameters. Do not write a project path merely to enable normal walking/running/crouching. Custom Station/PlayableGraph output still belongs to a project adapter. Generic loading does not install a petrification mechanic.
+Mailbox: `<project>/UserSettings/LuobeiClientSimActors/`. `editor.json` identifies the project, PID and plugin version. Requests bind to that identity and return `<request-id>/result.json`. Configuration writes require Edit mode and apply next Play.
 
-Inspect `status.players[].locomotion`: `automatic`, `mode`, `speed`, `motion`, `crouching`, `grounded`, `fault`. The driver yields to a replaced/disabled Animator or local Station. A fault is recorded once and stops that player's driver, without interrupting roster reconciliation. `project-controller`/`external-animation`/`station` are intentional ownership states, not binding failures. Remote stance is not inferred from the local keyboard. See README for movement and verification boundaries.
+Reconcile the project's single pending slot before sending another request there. On timeout read the original receipt or reuse `--request-id ID`, rather than repeating an uncertain write under a new ID. Separate projects have separate mailboxes.
 
-Human entry: **Tools → Luobei → ClientSim Actors**. Default screen: inherit / another character / Robot. Machine setup and optional project animation/library controls are folded sections.
-
-## Multiple ClientSim players (0.2.0-preview.4 candidate)
-
-The project/machine selection applies to all ClientSim players, including later arrivals, without new configuration. Each has an independent instance and Animator, backed by one shared bundle. Per-player character selection is not implemented. Player creation, IDs and gameplay remain ClientSim-owned. Binding follows the public roster within about 0.2 seconds after readiness; do not query immediately after spawning and infer failure before the next reconcile tick.
-
-`ExternalActors.ActiveAnimator`, `ModelReady(Animator)` and top-level status avatar fields remain local-player-only. Use `GetAnimator(playerId)` and `PlayerModelReady(VRCPlayerApi, Animator)` for all players. Consumer callback errors are logged, not used to invalidate a successful model binding.
-
-Require `status.players[]` to cover the expected player IDs, unique `instanceId` and `animatorId`, and matching bones for each player. `boundPlayerCount` is the currently bound total, not the selected setting. `partially-loaded` means at least one bind failed; inspect `failedPlayers[]`, which must be empty for complete success. Remote `eyeError=-1` is intentional, because remote players do not own the local tracking camera. `Cleanup()` restores Robot state and stops binding until next Play.
-
-Development checks are in `tests/MultiplayerAvatarChecks.cs` (not shipped in the package). They are optional, project-specific tests, not normal installation steps. The checked candidate is not yet in the public VCC listing.
-
-## First-person display
-
-The local avatar uses `PlayerLocal`. `ActorFirstPerson` filters only triangles with Humanoid Head/descendant influences for the local camera. Preserve chest, abdomen, pelvis and clothing, including their natural occlusion of the legs. Never hide the torso to make feet visible. Other cameras retain the full model; bone transforms and source meshes are unchanged. Unreadable meshes warn and remain unfiltered. Inspect the real player camera, not just bone/provider results. Crouch view alignment, mirrors, shadows and VR are not claimed.
-
-`tests/FirstPersonChecks.cs` captures the actual SDK camera at normal look limits and checks per-render restoration and cleanup. It is development-only, not an installed runtime dependency. Use the consumer's compatible Input System setup (`Both` if old input must remain) before manual Play.
-
-## Verify, don't infer
-
-1. `settings` reports machine/project files, effective config and field sources. `status.enabled/selectedActor` mean **configuration**, not a live load.
-2. Enter ClientSim Play using the project's existing authorized method, then call `status`.
-3. Require `phase=loaded`, expected `loadedActor`, valid Humanoid identity and `bones[*].providerMatches=true` / API errors near zero. `bundlePath` must stay outside the project. `validate` and `list.ready` only validate metadata/compatibility/file presence.
-4. Exit Play; expect `phase=edit` and no currently loaded actor. `last-loaded.json` preserves the previous successful identity snapshot.
-5. For an override, check another inheriting project remains unchanged. Restore defaults after a bounded test if requested.
-
-## Machine-readable protocol
-
-Mailbox: `<project>/UserSettings/LuobeiClientSimActors/`. `editor.json` announces the actual Editor's project, PID and plugin version. The CLI reads it, binds requests to that project/PID, creates a new ID and waits for `<id>/result.json`. Rejections return `ok=false` and an error, not fabricated success.
-
-Actions: `settings`, `list`, `status`, `validate`, `select`, `disable`, `use-defaults`, `machine-set`. `machine-set` requires `enabled`, `libraryRoot`, `actorId`; `select` requires `actorId`, optional `libraryRoot`. All configuration writes require Edit mode and are applied next Play. The mailbox is a single-consumer slot; a pending request must be reconciled before another action in the **same project**. Separate projects have separate mailboxes.
-
-On timeout the CLI returns a request id, receipt path and exit2. Read that exact receipt or repeat with `--request-id ID`; don't issue the same write with a new ID. This client doesn't provide a distributed multi-writer queue. A stale editor marker cannot authorize a new Editor: mismatched project/PID requests are rejected by the plugin.
-
-Typical failures: missing marker = plugin not imported/open; invalid library = choose an absolute directory outside the consumer; unknown actor = `list` and fix the id; Unity/target/pipeline mismatch = use a compatible exported package; Play-mode write = exit Play first. Keep detailed diagnostics for actual errors, not the main usage flow.
-
-## Package / capability boundary
-
-Each library child is a safe `actorId` directory with `actor.json` + self-contained `actor.bundle`; package schema and optional export C# entry are in `README.md`. Export supply is separate from routine project consumption. Keep avatar licenses/appearance files private as appropriate.
-
-Binding currently uses the installed SDK's version-sensitive serialized `avatarAnimator` field through Unity Editor SerializedObject and verifies the provider. This is not a guaranteed public VRChat avatar-switch API. No native-client upload, Avatar FX, expressions, PhysBones, VR/FBT or arbitrary-version claim. Do not distribute private desktop adapters as required dependencies.
+Keep private character payloads and device-specific transport out of the public package. Publication follows `RELEASING.md` and its required authorization.
